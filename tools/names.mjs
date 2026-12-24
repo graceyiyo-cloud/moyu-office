@@ -4,7 +4,7 @@ import { ROUNDS, random, tidy, toKey, open, seal } from '../src/lock.js';
 const src = new URL('../roster.local.js', import.meta.url), out = new URL('../src/names.js', import.meta.url);
 if (existsSync(src)) {
   const window = {}; new Function('window', readFileSync(src, 'utf8'))(window); const list = window.MOYU_ROSTER, pass = tidy(window.MOYU_PASS || '');
-  if (pass.length < 6 || /^\d+$/.test(pass) || pass.includes('摸魚')) { console.error('已停止打包：roster.local.js 的 MOYU_PASS 沒有設定，或太好猜（至少 6 個字，不要全是數字，不要用「摸魚」）'); process.exit(1); }
+  if (pass.length < 2 || /^\d+$/.test(pass) || pass.includes('摸魚')) { console.error('已停止打包：roster.local.js 的 MOYU_PASS 沒有設定，或太好猜（至少 2 個字，不要全是數字，不要用「摸魚」）'); process.exit(1); }
   // 密語沒換就沿用同一組鹽，已經輸入過的裝置不用重新輸入
   const old = existsSync(out) ? (await import(out.href)).LOCKED : null; let box = old?.n === ROUNDS ? old : null, key = box && await toKey(pass, box); const had = key && await open(key, box);
   if (JSON.stringify(had) !== JSON.stringify(list)) {
