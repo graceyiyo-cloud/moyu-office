@@ -25,6 +25,15 @@ const S = {
   bell: () => { const t = now(); [659, 523, 587, 392].forEach((f, i) => { tone(f, t + i * 0.42, 1.1, 0.2, 'sine'); tone(f * 2.01, t + i * 0.42, 0.6, 0.05, 'sine'); }); },
   win: () => { const t = now(); [523, 659, 784, 1047, 784, 1047].forEach((f, i) => tone(f, t + i * 0.12, 0.35, 0.18, 'triangle')); },
   lose: () => { const t = now(); [440, 392, 349, 294].forEach((f, i) => tone(f, t + i * 0.2, 0.4, 0.16, 'triangle')); },
+  // 看不到人時的聲音，pan 左右聲道
+  cue: ({ k, v, pan }) => {
+    const t = now(), p = ac.createStereoPanner ? ac.createStereoPanner() : ac.createGain(); if (p.pan) p.pan.value = pan; p.connect(sfx);
+    if (k === 'snack' || k === 'dessert') for (let i = 0; i < 4; i++) hiss(t + i * 0.12, 0.05, 0.85 * v, 2600 + (i % 2) * 900, 1.6, 'bandpass', p);
+    else if (k === 'nap') { hiss(t, 0.5, 0.28 * v, 380, 2.2, 'bandpass', p); tone(92, t, 0.5, 0.2 * v, 'sawtooth', 70, p); hiss(t + 0.7, 0.45, 0.16 * v, 1100, 1.6, 'bandpass', p); }
+    else if (k === 'phone') { tone(1319, t, 0.16, 0.16 * v, 'sine', null, p); tone(1047, t + 0.13, 0.3, 0.16 * v, 'sine', null, p); }
+    else if (k === 'coffee') for (let i = 0; i < 5; i++) tone(260 + (i % 3) * 70, t + i * 0.09, 0.07, 0.16 * v, 'sine', 420, p);
+    else for (let i = 0; i < 4; i++) tone(620 - i * 40, t + i * 0.1, 0.07, 0.2 * v, 'triangle', 760 - i * 40, p);
+  },
   tap: () => tone(660, now(), 0.05, 0.08, 'sine', 820),
 };
 export const play = (k, a) => { if (ac && on && ac.state === 'running') S[k](a); };

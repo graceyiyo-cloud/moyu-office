@@ -7,7 +7,8 @@ const ZU = -3.2, ZL = 3.2;
 const LX = [-7.875, -6.375, -4.875], MX = [-1.875, -0.375, 1.125, 2.625];
 
 // chart：座位圖上的位置（原圖像素），選座位與小地圖共用
-export const CHART = { x: 18, y: 24, w: 814, h: 290 };
+// 手機直向時從 mid 切成左右兩半上下疊，不用左右滑
+export const CHART = { x: 18, y: 24, w: 814, h: 290, mid: 361.5 };
 export const SEATS = [];
 function seat(id, x, z, yaw, block, chart, o = {}) {
   SEATS.push({ id, x, z, yaw, block, chart, sx: x - Math.sin(yaw) * (DESK_D / 2 + SEAT_OFF), sz: z - Math.cos(yaw) * (DESK_D / 2 + SEAT_OFF), ...o });
@@ -24,7 +25,7 @@ row(['303', '302', '*-', '601'], MX, ZU + DESK_D / 2, N, 'B', 366, 84.2, 103, 62
 seat('101', -9, ZL, E, 'C', [19, 185, 63, 123]);
 row(['503', '203', '202'], LX, ZL - DESK_D / 2, S, 'C', 82, 91.6, 185, 61.5);
 row(['501', '502', '201'], LX, ZL + DESK_D / 2, N, 'C', 82, 91.6, 246.5, 61.5);
-row(['*808', '*807', '809', '802'], MX, ZL - DESK_D / 2, S, 'D', 366, 84.2, 185, 61.5);
+row(['808', '*807', '809', '802'], MX, ZL - DESK_D / 2, S, 'D', 366, 84.2, 185, 61.5);
 row(['806', '801', '803', '*805'], MX, ZL + DESK_D / 2, N, 'D', 366, 84.2, 246.5, 61.5);
 seat('102', 6.35, -1.525, S, 'E', [713, 24, 118, 61]);
 seat('105', 5.975, -0.4, E, 'E', [713, 85, 59, 115], { tall: true });
@@ -66,6 +67,8 @@ export const SPOTS = [
   { kind: 'coffee', x: 5.2, z: 5.8, yaw: S }, { kind: 'coffee', x: 6.6, z: 5.8, yaw: S },
   { kind: 'gaze', x: -3.4, z: -5.65, yaw: N }, { kind: 'gaze', x: -9.6, z: -5.65, yaw: N }, { kind: 'gaze', x: 4.1, z: -5.65, yaw: N },
 ];
+// 影印：走過去的人是在做正事，抓了算冤枉
+export const PRINT = { kind: 'print', x: 8.95, z: -4.95, yaw: N };
 // 老闆巡邏點
 export const PATROL = [
   [-7.4, -5.35], [-4.2, -5.35], [-0.6, -5.35], [2.6, -5.35], [6, -4.3], [8.7, -3.2], [8.7, 0.6], [7.4, 3.6], [4.2, 0.4], [4.2, -3.2], [4.2, 3.4],
@@ -100,21 +103,22 @@ export function collide(p, r, skip) {
   return p;
 }
 
+// 兩點連線是否被這個方塊擋住
+export function blocks(b, ax, az, ah, bx, bz, bh) {
+  const dx = bx - ax, dz = bz - az; let t0 = 0, t1 = 1;
+  if (Math.abs(dx) < 1e-6) { if (ax < b.x0 || ax > b.x1) return false; } else {
+    let u = (b.x0 - ax) / dx, v = (b.x1 - ax) / dx; if (u > v) [u, v] = [v, u];
+    t0 = Math.max(t0, u); t1 = Math.min(t1, v); if (t0 > t1) return false;
+  }
+  if (Math.abs(dz) < 1e-6) { if (az < b.z0 || az > b.z1) return false; } else {
+    let u = (b.z0 - az) / dz, v = (b.z1 - az) / dz; if (u > v) [u, v] = [v, u];
+    t0 = Math.max(t0, u); t1 = Math.min(t1, v); if (t0 > t1) return false;
+  }
+  return Math.min(ah + (bh - ah) * t0, ah + (bh - ah) * t1) < b.h;
+}
 // 視線：兩點連線是否高於途中的隔板、櫃子
 export function sight(ax, az, ah, bx, bz, bh) {
-  const dx = bx - ax, dz = bz - az;
-  for (const b of SIGHT) {
-    let t0 = 0, t1 = 1;
-    if (Math.abs(dx) < 1e-6) { if (ax < b.x0 || ax > b.x1) continue; } else {
-      let u = (b.x0 - ax) / dx, v = (b.x1 - ax) / dx; if (u > v) [u, v] = [v, u];
-      t0 = Math.max(t0, u); t1 = Math.min(t1, v); if (t0 > t1) continue;
-    }
-    if (Math.abs(dz) < 1e-6) { if (az < b.z0 || az > b.z1) continue; } else {
-      let u = (b.z0 - az) / dz, v = (b.z1 - az) / dz; if (u > v) [u, v] = [v, u];
-      t0 = Math.max(t0, u); t1 = Math.min(t1, v); if (t0 > t1) continue;
-    }
-    if (Math.min(ah + (bh - ah) * t0, ah + (bh - ah) * t1) < b.h) return false;
-  }
+  for (const b of SIGHT) if (blocks(b, ax, az, ah, bx, bz, bh)) return false;
   return true;
 }
 

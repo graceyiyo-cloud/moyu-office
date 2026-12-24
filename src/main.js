@@ -2,36 +2,43 @@ import { Sim } from './sim.js';
 import { BossBot } from './bot.js';
 import { View } from './view.js';
 import { SEATS, CHART, clamp, wrap, dist } from './layout.js';
-import { KINDS, SEAT_KINDS, DAYS, BOSSES } from './data.js';
-import { HAIR_N, HAIR_NAMES, hash } from './people.js';
-import { store, save, STAFF, nameOf, labelOf, setName, setLocal, exportText, importText } from './roster.js';
+import { KINDS, SEAT_KINDS, DAYS, BOSSES, HEAR } from './data.js';
+import { HAIR_N, HAIR_NAMES, HAIRC, HAIRC_NAMES } from './people.js';
+import { store, save, STAFF, FAV_NAMES, nameOf, labelOf, lookOf, favs, setPerson, setLocal, exportText, importText } from './roster.js';
 import { icon } from './icons.js';
 import * as snd from './audio.js';
 
-const $ = (s, r = document) => r.querySelector(s), esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)], esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const hud = $('#hud'), scrEl = $('#screen'), sheet = $('#sheet'), pad = $('#pad'), stick = $('#stick'), root = document.documentElement;
 const touchDev = matchMedia('(pointer:coarse)').matches; if (touchDev) root.classList.add('touch'); else root.classList.add('keys');
 let view, sim, bot = null, state = 'home', game = null, paused = false, ended = 0, scale = 1, last = 0;
 const inp = { sx: 0, sy: 0, keys: new Set(), sneak: false, shift: false, grab: false, hold: null, ctx: false };
 
-// ── 座位表 ──
+// ── 座位表：左右兩半，手機直向時上下疊 ──
+const HALF = [[CHART.x, CHART.mid - CHART.x], [CHART.mid, CHART.x + CHART.w - CHART.mid]];
 function chart(cell, tag = 'button') {
-  return `<div class="chart">${SEATS.map((s) => { const [x, y, w, h] = s.chart, c = cell(s) || {}; const st = `left:${(x - CHART.x) / CHART.w * 100}%;top:${(y - CHART.y) / CHART.h * 100}%;width:${w / CHART.w * 100}%;height:${h / CHART.h * 100}%`; const t = s.vacant || s.boss || tag !== 'button' ? 'div' : 'button';
-    return `<${t} class="seat ${s.tall ? 'tall' : ''} ${s.vacant ? 'none' : ''} ${s.boss ? 'boss' : ''} ${c.cls || ''}" style="${st}" ${t === 'button' ? `data-seat="${s.id}" aria-label="${esc(labelOf(s.id))}"` : ''}>${s.boss ? '<b>老闆</b>' : s.id === '-' ? '' : `<i>${s.id}</i>`}${s.vacant || s.boss ? '' : `<b>${esc(nameOf(s.id))}</b>`}${c.html || ''}</${t}>`; }).join('')}</div>`;
+  return `<div class="chart">${HALF.map(([hx, hw]) => `<div class="half" style="--w:${hw}">${SEATS.filter((s) => s.chart[0] >= hx && s.chart[0] < hx + hw).map((s) => { const [x, y, w, h] = s.chart, c = cell(s) || {}; const st = `left:${(x - hx) / hw * 100}%;top:${(y - CHART.y) / CHART.h * 100}%;width:${w / hw * 100}%;height:${h / CHART.h * 100}%`; const t = s.vacant || s.boss || tag !== 'button' ? 'div' : 'button';
+    return `<${t} class="seat ${s.tall ? 'tall' : ''} ${s.vacant ? 'none' : ''} ${s.boss ? 'boss' : ''} ${c.cls || ''}" style="${st}" ${t === 'button' ? `data-seat="${s.id}" aria-label="${esc(labelOf(s.id))}"` : ''}>${s.boss ? '<b>老闆</b>' : s.id === '-' ? '' : `<i>${s.id}</i>`}${s.vacant || s.boss ? '' : `<b>${esc(nameOf(s.id))}</b>`}${c.html || ''}</${t}>`; }).join('')}</div>`).join('')}</div>`;
 }
+// 摸魚榜：自己當老闆時累計抓到的次數
+const face = (id) => `<canvas class="face" data-face="${id}" width="220" height="220" aria-hidden="true"></canvas>`;
+// 大頭照正在做的事；睡覺沒有桌子可以趴，改成站著閉眼
+const acting = (kind) => (kind === 'nap' ? { o: { pose: 'stand', face: 'sleep' } } : { e: { state: 'slack', kind } });
+function rank() { const t = STAFF.map((s) => [s.id, store.tally[s.id] || 0]).filter((x) => x[1]).sort((a, b) => b[1] - a[1]).slice(0, 3); return t.length < 3 ? '' : `<div class="rank"><h3>${icon('crown')}摸魚榜</h3><div>${t.map(([id, n]) => `<div>${face(id)}<b>${esc(labelOf(id))}</b><small>被抓 ${n} 次</small></div>`).join('')}</div></div>`; }
 const stars = (n) => [0, 1, 2].map((i) => icon('star').replace('<svg', `<svg class="${i < n ? 'on' : ''}"`)).join('');
 
 // ── 選單 ──
 const SCREENS = {
   home: () => `<section class="home"><h1>摸魚辦公室</h1><div class="cells two"><button data-go="boss"><em>抓偷懶</em><b>當老闆</b></button><button data-go="staff"><em>偷偷摸魚</em><b>當員工</b></button></div><div class="row"><button class="pill" data-go="roster">${icon('users')}名單</button><button class="pill" data-act="sound" aria-label="聲音">${icon(store.sound ? 'sound' : 'mute')}</button></div></section>`,
-  boss: () => page('今天星期幾', `<div class="cells days">${DAYS.map((d, i) => { const r = store.days[i] || {}; return `<button data-day="${i}"><em>${d.n}</em><b>${d.over ? '不限' : `抓 ${d.goal} 個`}</b><small>${d.note}</small><span class="st">${d.over ? (r.best ? `<small>最多 ${r.best} 個</small>` : '') : stars(r.stars || 0)}</span></button>`; }).join('')}</div>`),
+  boss: () => page('今天星期幾', `<div class="cells days">${DAYS.map((d, i) => { const r = store.days[i] || {}; return `<button data-day="${i}"><em>${d.n}</em><b>${d.over ? '不限' : `抓 ${d.goal} 個`}</b><small>${d.note}</small><span class="st">${d.over ? (r.best ? `<small>最多 ${r.best} 個</small>` : '') : stars(r.stars || 0)}</span></button>`; }).join('')}</div>${rank()}`),
   staff: () => page('坐哪一格', `<div class="cells seg">${BOSSES.map((b, i) => `<button data-boss="${i}" class="${i === (store.lv || 0) ? 'on' : ''}" aria-pressed="${i === (store.lv || 0)}"><b>${b.n}</b><small>${b.note}</small><span class="st">${stars((store.bosses[i] || {}).stars || 0)}</span></button>`).join('')}</div><div class="scroll">${chart((s) => ({ cls: s.id === store.seat ? 'on' : '' }))}</div><button class="go" data-act="work" ${store.seat ? '' : 'disabled'}>${store.seat ? `${esc(labelOf(store.seat))} 上班` : '先選座位'}</button>`),
   roster: () => page('名單', `<div class="scroll">${chart(() => ({}))}</div>`, `<button class="pill" data-act="paste">${icon('paste')}貼上</button><button class="pill" data-act="copy">${icon('copy')}複製</button>`),
 };
 const page = (t, body, extra = '') => `<section class="page"><div class="head"><button class="ic" data-act="back" aria-label="返回">${icon('back')}</button><h2>${t}</h2>${extra}</div><div class="body">${body}</div></section>`;
 function show(s) {
   state = s; const x = $('.scroll', scrEl)?.scrollLeft; scrEl.innerHTML = SCREENS[s] ? SCREENS[s]() : ''; const sc = $('.scroll', scrEl);
-  if (sc) { const on = $('.seat.on', sc); sc.scrollLeft = x ?? (on ? on.offsetLeft - sc.clientWidth / 2 + on.offsetWidth / 2 : 0); }
+  if (sc) { const on = $('.seat.on', sc); sc.scrollLeft = x ?? (on ? on.parentNode.offsetLeft + on.offsetLeft - sc.clientWidth / 2 + on.offsetWidth / 2 : 0); }
+  view.setFaces($$('[data-face]', scrEl).map((cv) => ({ cv, id: cv.dataset.face })));
 }
 function openSheet(html, wide) { sheet.innerHTML = `<div class="card ${wide ? 'wide' : ''}" role="dialog" aria-modal="true">${html}</div>`; sheet.hidden = false; }
 const closeSheet = () => { sheet.hidden = true; sheet.innerHTML = ''; };
@@ -50,8 +57,8 @@ addEventListener('popstate', (e) => { const s = e.state?.s || 'home'; if (!sheet
 // ── 遊戲流程 ──
 function startGame(mode, level, seat) {
   game = { mode, level, seat }; ended = 0; paused = false; scale = 1; bot = null; closeSheet(); scrEl.innerHTML = ''; state = 'play';
-  sim = new Sim({ mode, level, seat }); Object.assign(inp, { sneak: false, shift: false, grab: false, hold: null, ctx: false, sx: 0, sy: 0 }); inp.keys.clear();
-  view.begin(sim); hud.hidden = false; $('#lids').className = ''; buildPad(true); buildGoal(); lives(); hudT = {}; snd.unlock(); snd.music(true); snd.play('bell');
+  sim = new Sim({ mode, level, seat, favs: favs() }); Object.assign(inp, { sneak: false, shift: false, grab: false, hold: null, ctx: false, sx: 0, sy: 0 }); inp.keys.clear();
+  view.begin(sim); hud.hidden = false; tipAt = 5; $('#lids').className = ''; buildPad(true); buildGoal(); lives(); hudT = {}; snd.unlock(); snd.music(true); snd.play('bell');
   const first = !store.seen[mode]; store.seen[mode] = 1; save();
   toast(first ? (mode === 'boss' ? '從背後靠近，躡腳就不會被聽到' : '按住摸魚，老闆來了就放開') : `${sim.cfg.n}　${sim.cfg.note}`, first ? 4200 : 2200);
 }
@@ -60,23 +67,52 @@ function stopGame() { game = null; paused = false; ended = 0; hud.hidden = true;
 function pause() { paused = true; inp.hold = null; inp.ctx = false; inp.keys.clear(); inp.sx = inp.sy = 0; snd.music(false); $('#lids').className = ''; openSheet(`<h2>休息一下</h2><div class="btns"><button class="go" data-act="resume">${icon('play')}繼續</button><button class="go alt" data-act="again">${icon('again')}重來</button><button class="go alt" data-act="quit">${icon('home')}離開</button></div>`); }
 function resume() { paused = false; closeSheet(); snd.unlock(); snd.music(true); }
 function finish() {
-  const o = sim.over, b = game.mode === 'boss', c = sim.cfg; snd.music(false); let h;
+  const o = sim.over, b = game.mode === 'boss', c = sim.cfg; snd.music(false); let h, pose = {};
   if (b) {
-    const r = store.days[game.level] ||= {}; const rec = c.over && sim.caught > (r.best || 0); r.best = Math.max(r.best || 0, sim.caught); r.stars = Math.max(r.stars || 0, o.stars); save(); const by = {}; for (const l of sim.log) by[l.id] = (by[l.id] || 0) + 1;
-    h = `<h2>${o.why === 'hearts' ? '冤枉太多人了' : c.over ? (rec ? '新紀錄' : '下班') : o.win ? '準時下班' : '沒抓夠'}</h2>${c.over ? '' : `<div class="stars">${stars(o.stars)}</div>`}<div class="nums"><div><b>${sim.caught}</b>抓到</div><div><b>${sim.wrong}</b>冤枉</div><div><b>${sim.score}</b>分數</div></div>${chart((s) => ({ html: by[s.id] ? `<em>${by[s.id] > 1 ? by[s.id] : '抓'}</em>` : '' }), 'div')}`;
+    const r = store.days[game.level] ||= {}, rec = c.over && sim.caught > (r.best || 0), by = {}; let king = null; r.best = Math.max(r.best || 0, sim.caught); r.stars = Math.max(r.stars || 0, o.stars);
+    for (const l of sim.log) { by[l.id] = (by[l.id] || 0) + 1; store.tally[l.id] = (store.tally[l.id] || 0) + 1; if (!king || by[l.id] > by[king]) king = l.id; if (l.id === king) pose = acting(l.kind); } save();
+    h = `<h2>${o.why === 'hearts' ? '冤枉太多人了' : c.over ? (rec ? '新紀錄' : '下班') : o.win ? '準時下班' : '沒抓夠'}</h2>${c.over ? '' : `<div class="stars">${stars(o.stars)}</div>`}<div class="nums"><div><b>${sim.caught}</b>抓到</div><div><b>${sim.wrong}</b>冤枉</div><div><b>${sim.score}</b>分數</div></div>${king && by[king] > 1 ? `<div class="king">${face(king)}<div><small>今日摸魚王</small><b>${esc(labelOf(king))}</b></div><em>${by[king]} 次</em></div>` : ''}${chart((s) => ({ html: by[s.id] ? `<em>${by[s.id] > 1 ? by[s.id] : '抓'}</em>` : '' }), 'div')}`;
   } else {
     const r = store.bosses[game.level] ||= {}; r.stars = Math.max(r.stars || 0, o.stars); save(); const top = Object.entries(sim.funBy).sort((x, y) => y[1] - x[1]).slice(0, 4);
-    h = `<h2>${o.win ? '摸魚成功' : o.why === 'strikes' ? '被請去會議室' : '今天太認真了'}</h2><div class="stars">${stars(o.stars)}</div>${top.length ? `<div class="list">${top.map(([k, v]) => `<div>${icon(k)}${KINDS[k].n}<b>${Math.round(v)}</b></div>`).join('')}</div>` : ''}`;
+    pose = o.win ? { o: { pose: 'cheer', face: 'fun' } } : o.why === 'strikes' ? { e: { state: 'scold' } } : { e: { sweat: 1 } };
+    h = `${face(sim.me.id)}<h2>${o.win ? '摸魚成功' : o.why === 'strikes' ? '被請去會議室' : '今天太認真了'}</h2><div class="stars">${stars(o.stars)}</div>${top.length ? `<div class="list">${top.map(([k, v]) => `<div>${icon(k)}${KINDS[k].n}<b>${Math.round(v)}</b></div>`).join('')}</div>` : ''}`;
   }
   const nx = b && o.win && !c.over && game.level < DAYS.length - 1; snd.play(o.win ? 'win' : 'lose'); history.replaceState({ s: 'result' }, '', '#result');
-  openSheet(`${h}<div class="btns ${nx ? '' : 'h'}">${nx ? `<button class="go" data-act="next">${DAYS[game.level + 1].n}</button>` : ''}<button class="go ${nx ? 'alt' : ''}" data-act="again">${icon('again')}再一次</button><button class="go alt" data-act="quit">${icon('home')}離開</button></div>`, b);
+  openSheet(`<button class="ic share" data-act="share" aria-label="分享">${icon('share')}</button>${h}<div class="btns h">${nx ? `<button class="go full" data-act="next">${DAYS[game.level + 1].n}</button>` : ''}<button class="go ${nx ? 'alt' : ''}" data-act="again">${icon('again')}再一次</button><button class="go alt" data-act="quit">${icon('home')}離開</button></div>`, b);
+  $('.card', sheet).classList.toggle('mine', !!$('.list', sheet)); view.setFaces($$('[data-face]', sheet).map((cv) => ({ cv, id: cv.dataset.face, ...pose })));
 }
-function demo() { sim = new Sim({ mode: 'boss', level: 0 }); bot = new BossBot(sim, 0.7); view.fps = false; view.begin(sim); view.rig.yaw = 2.7; }
+async function share() {
+  const url = location.protocol === 'https:' ? location.origin + location.pathname : 'https://graceyiyo-cloud.github.io/moyu-office/', c = sim.cfg;
+  const text = game.mode === 'boss' ? `我在摸魚辦公室${c.n}抓到 ${sim.caught} 個人偷懶，換你試試` : sim.over.win ? `我在${c.n}眼皮底下摸魚成功，換你試試` : `我摸魚被${c.n}抓到了，換你試試`;
+  try { if (navigator.share) await navigator.share({ text, url }); else { await navigator.clipboard.writeText(`${text}\n${url}`); note('已複製，可以貼到 LINE'); } } catch (e) { if (e.name !== 'AbortError') note('無法分享'); }
+}
+function demo() { sim = new Sim({ mode: 'boss', level: 0, favs: favs() }); bot = new BossBot(sim, 0.7); view.fps = false; view.begin(sim); view.rig.yaw = 2.7; }
 
 // ── 遊戲中介面 ──
 let hudT = {}, toastT;
 function toast(t, ms = 1800) { const e = $('#toast'); e.textContent = t; e.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => e.classList.remove('on'), ms); }
-function buildGoal() { const c = sim.cfg; $('#goal').innerHTML = game.mode === 'staff' ? '<div class="meters"><div class="f"><span>摸魚</span><u><s></s></u></div><div class="w"><span>工作</span><u><s></s></u></div></div>' : c.over ? '<div class="count">抓到<b>0</b>個</div>' : `<div class="stamps">${Array.from({ length: c.goal }, (_, i) => `<i>${i + 1}</i>`).join('')}</div>`; $('#eye').innerHTML = icon('eye'); $('#eye').hidden = true; $('#warn').innerHTML = icon('foot'); }
+// 第一次遇到才出現的提示，每則只出現一次
+let tipAt = -9;
+function tip(k, t) { if (store.seen[k] || sim.t < tipAt || $('#toast').classList.contains('on')) return; tipAt = sim.t + 7; store.seen[k] = 1; save(); toast(t, 3400); }
+// 畫面外的東西放在邊緣，避開上方資訊與下方按鈕；r 是相對鏡頭的角度
+function edge(r, m = 34) { const top = view.h < 520 ? 90 : 176, bot = view.h < 520 ? 90 : view.w < view.h ? 250 : 130, hh = (view.h - top - bot) / 2; return { x: view.w / 2 - Math.sin(r) * (view.w / 2 - m), y: top + hh - Math.cos(r) * hh }; }
+const bearing = (o) => wrap(Math.atan2(o.x - sim.me.x, o.z - sim.me.z) - view.rig.yaw);
+function cue(e, p) { // 看不到人在偷懶時，從聲音的方向冒出字
+  const q = sim.byId[e.id], d = dist(q, sim.me), s = view.screen(p.px, 1.75, p.pz), inside = s.ok && s.x > 20 && s.x < view.w - 20 && s.y > 110 && s.y < view.h - 120, r = bearing(q);
+  snd.play('cue', { k: e.kind, v: clamp(1.1 - d / 10, 0.12, 1), pan: clamp(-Math.sin(r), -1, 1) * 0.8 }); if ((inside && (d < 1.9 || sim.exposed(q))) || $$('.cue').length > 2) return;
+  const at = inside ? { x: clamp(s.x, 50, view.w - 50), y: s.y } : edge(r, 54), el = document.createElement('div'); el.className = 'cue'; el.textContent = HEAR[e.kind]; el.style.cssText = `left:${at.x}px;top:${at.y}px;font-size:${Math.round(26 - d)}px`; hud.prepend(el); setTimeout(() => el.remove(), 1500); if (!inside) tip('cue', '聽到聲音了，往那邊找');
+}
+function tips() {
+  const me = sim.me, key = root.classList.contains('keys') && !touchDev;
+  if (game.mode === 'boss') {
+    const q = sim.staff.find((e) => e.state === 'slack' && dist(e, me) < 7 && sim.exposed(e) && view.screen(e.x, 1.4, e.z).ok); if (q) tip('icon', '有圖示就是在偷懶，靠近按抓'); if (q && q.aware > 0.45 && !me.crouch) tip('ring', '圈圈滿了就會收手，試試躡腳');
+    if (sim.staff.some((e) => (e.state === 'print' || e.paper) && dist(e, me) < 3.5)) tip('print', '去影印的人在做事，不能抓');
+  } else {
+    if (sim.sus > 0.18 && me.state === 'slack') tip('seen', '被看到了，先放開'); if (me.state === 'slack' && (sim.fresh[me.kind] ?? 1) < 0.45) tip('stale', '同一招膩了，換一個'); if (sim.work < 24) tip('work', '工作條快沒了，放開做點事');
+    if (sim.t > 45 && me.sit && sim.sus < 0.05) tip('stand', key ? '按方向鍵可以離開座位' : '推搖桿可以離開座位');
+  }
+}
+function buildGoal() { const c = sim.cfg; hud.dataset.m = game.mode; $('#goal').innerHTML = game.mode === 'staff' ? '<div class="meters"><div class="f"><span>摸魚</span><u><s></s></u></div><div class="w"><span>工作</span><u><s></s></u></div></div>' : c.over ? '<div class="count">抓到<b>0</b>個</div>' : `<div class="stamps">${Array.from({ length: c.goal }, (_, i) => `<i>${i + 1}</i>`).join('')}</div>`; $('#eye').innerHTML = icon('eye'); $('#eye').hidden = true; $('#warn').innerHTML = icon('foot'); }
 function lives() { $('#lives').innerHTML = game.mode === 'boss' ? [0, 1, 2].map((i) => icon('heart').replace('<svg', `<svg class="${i < sim.hearts ? 'on' : ''}"`)).join('') : [0, 1, 2].map((i) => `<i class="slip ${i < sim.strikes ? 'on' : ''}">${i < sim.strikes ? '警' : ''}</i>`).join(''); }
 let padKey = '';
 function buildPad(force) {
@@ -99,15 +135,16 @@ function drawHud(mx, mz) {
     setA('lid', sim.me.state === 'slack' && sim.me.kind === 'nap', (v) => { $('#lids').className = v ? 'on' : ''; });
     // 老闆在畫面外時，邊緣顯示腳步
     const b = sim.boss, d = dist(b, sim.me), p = view.screen(view.people.boss.px, 1.2, view.people.boss.pz), W = $('#warn'), on = d < 7.5 && b.st !== 'sit' && !(p.ok && p.x > 0 && p.x < view.w && p.y > 0 && p.y < view.h);
-    setA('wn', on, (v) => { W.hidden = !v; }); if (on) { const r = wrap(Math.atan2(b.x - sim.me.x, b.z - sim.me.z) - view.rig.yaw), ww = view.w / 2 - 34, hh = view.h / 2 - 130; W.style.transform = `translate(${view.w / 2 - Math.sin(r) * ww}px,${view.h / 2 - Math.cos(r) * hh}px) scale(${1.15 - d * 0.05})`; W.style.opacity = clamp(1.3 - d / 8, 0.35, 1); }
+    setA('wn', on, (v) => { W.hidden = !v; }); if (on) { const at = edge(bearing(b)); W.style.transform = `translate(${at.x}px,${at.y}px) scale(${1.15 - d * 0.05})`; W.style.opacity = clamp(1.3 - d / 8, 0.35, 1); }
   }
 }
 const buzz = (p) => { try { navigator.vibrate?.(p); } catch { /* 不支援 */ } };
 function onEvents() {
   for (const e of sim.events.splice(0)) {
     if (!game) continue; const p = e.id && view.people[e.id], s = p && view.screen(p.px, 1.1, p.pz), near = p ? clamp(1.2 - Math.hypot(p.px - sim.me.x, p.pz - sim.me.z) / 9, 0, 1) : 1;
-    if (e.t === 'catch') { snd.play('catch', e.combo); buzz(45); view.burst(p.px, p.pz); view.shake = 0.8; scale = 0.25; seal('抓到', `${KINDS[e.kind].n}　+${e.pts}${e.combo > 1 ? `　連抓 ${e.combo}` : ''}`, s.x, s.y); }
-    if (e.t === 'wrong') { snd.play('wrong'); buzz([30, 40, 30]); view.shake = 0.5; lives(); toast(`${labelOf(e.id)}在認真工作`); }
+    if (e.t === 'catch') { snd.play('catch', e.combo); buzz(45); view.burst(p.px, p.pz); view.shake = 0.8; scale = 0.25; seal(e.combo > 1 ? `連抓 ${e.combo}` : '抓到', `${esc(labelOf(e.id))}　+${e.pts}`, clamp(s.x, 105, view.w - 105), clamp(s.y, 190, view.h - 220)); }
+    if (e.t === 'wrong') { snd.play('wrong'); buzz([30, 40, 30]); view.shake = 0.5; lives(); toast(`${labelOf(e.id)}${e.out ? '只是路過' : '在認真工作'}`); }
+    if (e.t === 'cue') cue(e, p);
     if (e.t === 'miss') snd.play('grab');
     if (e.t === 'alert' && near > 0.1) snd.play('alert', near);
     if (e.t === 'cough' && near > 0.1) snd.play('cough');
@@ -125,15 +162,15 @@ function onEvents() {
 // ── 主迴圈 ──
 let stepD = 0, bossD = 0, keyT = 0;
 function loop(t) {
-  requestAnimationFrame(loop); const dt = Math.min(0.05, (t - last) / 1000 || 0.016); last = t; if (paused) { if (!document.hidden) view.r.render(view.scene, view.cam); return; }
+  requestAnimationFrame(loop); const dt = Math.min(0.05, (t - last) / 1000 || 0.016); last = t; view.drawFaces(dt); if (paused) { if (!document.hidden) view.r.render(view.scene, view.cam); return; }
   let mx = 0, mz = 0; scale += (1 - scale) * Math.min(1, dt * 4);
-  if (bot) { sim.step(dt, bot.input(dt)); sim.events.length = 0; if (sim.over) { sim = new Sim({ mode: 'boss', level: 0 }); bot = new BossBot(sim, 0.7); } view.frame(dt, sim, { demo: true }); return; }
+  if (bot) { sim.step(dt, bot.input(dt)); sim.events.length = 0; if (sim.over) { sim = new Sim({ mode: 'boss', level: 0, favs: favs() }); bot = new BossBot(sim, 0.7); } view.frame(dt, sim, { demo: true }); return; }
   if (!game) return;
   if (!ended) {
     const K = inp.keys, ix = inp.sx + (K.has('d') ? 1 : 0) - (K.has('a') ? 1 : 0), iy = inp.sy + (K.has('w') ? 1 : 0) - (K.has('s') ? 1 : 0), y = view.rig.yaw; mx = Math.sin(y) * iy - Math.cos(y) * ix; mz = Math.cos(y) * iy + Math.sin(y) * ix; if (K.has('q')) view.rig.yaw += dt * 2.2; if (K.has('e')) view.rig.yaw -= dt * 2.2;
     const i = { mx, mz, sneak: inp.sneak || inp.shift, grab: inp.grab, hold: inp.hold, ctx: inp.ctx }; sim.step(dt * scale, i); inp.grab = false; onEvents(); sound(dt);
   } else if ((ended -= dt) <= 0) { ended = 0.001; paused = true; finish(); return; }
-  view.frame(dt, sim, { mx, mz, moving: Math.min(1, Math.hypot(mx, mz)), zoom: 0.86 + 0.14 * scale, party: ended && sim.over.win && game.mode === 'staff' }); if (game) drawHud();
+  view.frame(dt, sim, { mx, mz, moving: Math.min(1, Math.hypot(mx, mz)), zoom: 0.86 + 0.14 * scale, party: ended && sim.over.win && game.mode === 'staff' }); if (game) { drawHud(); if (!ended) tips(); }
 }
 function sound(dt) {
   const me = sim.me, b = sim.boss; if (me.v > 0.4) { stepD += me.v * dt; if (stepD > 0.72) { stepD = 0; snd.play('step', b.crouch ? 0.12 : 0.55); } }
@@ -162,11 +199,19 @@ function bindInput() {
   addEventListener('blur', () => { inp.keys.clear(); inp.shift = false; inp.hold = null; inp.ctx = false; });
   document.addEventListener('visibilitychange', () => { snd.sleep(document.hidden); if (document.hidden && game && !paused && !ended) { paused = true; history.back(); } });
 }
-function toggleView() { view.fps = !view.fps; const g = view.rig; if (view.fps) { g.pitch = 0.62; g.yaw = sim.me.yaw; } else g.pitch = 0.72; g.look = view.time; }
+function toggleView() { view.fps = !view.fps; const g = view.rig; if (view.fps) { g.pitch = 0.62; g.yaw = sim.me.yaw; } else g.pitch = g.p0; g.look = view.time; }
 
 // ── 按鈕 ──
+let edit = null;
 function editSeat(id) {
-  const cur = store.looks[id] ?? hash(id) % HAIR_N; nav('edit'); openSheet(`<h2>分機 ${id}</h2><input class="field" maxlength="8" placeholder="姓名或綽號" value="${esc(nameOf(id))}" aria-label="姓名"><div class="hair"><button class="ic" data-hair="-1" aria-label="上一個髮型">${icon('back')}</button><span>${HAIR_NAMES[cur]}</span><button class="ic flip" data-hair="1" aria-label="下一個髮型">${icon('back')}</button></div><button class="go" data-act="done">儲存</button>`); sheet.dataset.id = id; sheet.dataset.h = cur;
+  edit = { ...lookOf(id), id }; nav('edit');
+  openSheet(`${face(id)}<input class="field" maxlength="8" placeholder="分機 ${id}" value="${esc(nameOf(id))}" aria-label="分機 ${id} 的姓名"><div class="hair"><button class="ic" data-hair="-1" aria-label="上一個髮型">${icon('back')}</button><span></span><button class="ic flip" data-hair="1" aria-label="下一個髮型">${icon('back')}</button><button class="ic specs" data-specs="1" aria-label="眼鏡">${icon('glasses')}</button></div><div class="tones">${HAIRC.map((c, i) => `<button data-tone="${i}" aria-label="${HAIRC_NAMES[i]}" style="--c:${c}"></button>`).join('')}</div><div class="favs"><span>最愛</span>${SEAT_KINDS.map((k) => `<button data-fav="${k}">${icon(k)}${FAV_NAMES[k]}</button>`).join('')}</div><button class="go" data-act="done">儲存</button>`);
+  $('.card', sheet).classList.add('edit'); drawEdit();
+}
+function drawEdit() {
+  const on = (sel, f) => $$(sel, sheet).forEach((b) => { const v = f(b.dataset); b.classList.toggle('on', v); b.setAttribute('aria-pressed', v); }); $('.hair span', sheet).textContent = HAIR_NAMES[edit.h];
+  on('[data-tone]', (d) => +d.tone === edit.c); on('[data-specs]', () => !!edit.g); on('[data-fav]', (d) => d.fav === edit.f);
+  view.setFaces([{ cv: $('.face', sheet), id: edit.id, look: { ...edit }, ...acting(edit.f) }]);
 }
 async function act(a) {
   snd.unlock(); snd.play('tap');
@@ -175,7 +220,8 @@ async function act(a) {
   if (a === 'work' && store.seat) begin('staff', store.lv || 0, store.seat);
   if (a === 'resume') { nav('play'); resume(); }
   if (a === 'again' || a === 'next') { const g = game; if (history.state?.s === 'pause') nav('play'); else history.replaceState({ s: 'play' }, '', '#play'); startGame(g.mode, g.level + (a === 'next' ? 1 : 0), g.seat); }
-  if (a === 'done') { const id = sheet.dataset.id; setName(id, $('.field', sheet).value); store.looks[id] = +sheet.dataset.h; save(); view.addPerson(id); history.back(); }
+  if (a === 'done') { setPerson(edit.id, $('.field', sheet).value, edit); view.addPerson(edit.id); history.back(); }
+  if (a === 'share') share();
   if (a === 'copy') { const t = exportText(); try { await navigator.clipboard.writeText(t); note('已複製'); } catch { nav('paste'); openSheet(`<h2>名單</h2><textarea class="field" readonly>${esc(t)}</textarea>`); $('.field', sheet).select(); } }
   if (a === 'paste') { nav('paste'); openSheet(`<h2>貼上名單</h2><textarea class="field" placeholder="111 王小明&#10;112 陳小美" aria-label="名單"></textarea><button class="go" data-act="import">套用</button>`); $('.field', sheet).focus(); }
   if (a === 'import') { const n = importText($('.field', sheet).value); if (!n) { $('.field', sheet).focus(); note('每行一位：分機 空格 姓名'); return; } view.makePeople(); history.back(); note(`已更新 ${n} 位`); }
@@ -186,7 +232,7 @@ addEventListener('click', (e) => {
   if (d.act) act(d.act); else if (d.go) { snd.unlock(); snd.play('tap'); goTo(d.go); }
   else if (d.day) begin('boss', +d.day); else if (d.boss) { store.lv = +d.boss; save(); show('staff'); }
   else if (d.seat) { snd.play('tap'); if (state === 'roster') editSeat(d.seat); else { store.seat = d.seat; save(); show('staff'); } }
-  else if (d.hair) { const h = (+sheet.dataset.h + +d.hair + HAIR_N) % HAIR_N; sheet.dataset.h = h; $('.hair span').textContent = HAIR_NAMES[h]; }
+  else if (d.hair || d.tone || d.specs || d.fav) { if (d.hair) edit.h = (edit.h + +d.hair + HAIR_N) % HAIR_N; if (d.tone) edit.c = +d.tone; if (d.specs) edit.g = !edit.g; if (d.fav) edit.f = d.fav; snd.play('tap'); drawEdit(); }
   else if (b.id === 'bPause') history.back(); else if (b.id === 'bView') toggleView();
 });
 

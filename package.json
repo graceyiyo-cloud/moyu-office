@@ -1,10 +1,10 @@
 {
   "name": "moyu-office",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "esbuild src/main.js --bundle --minify --format=iife --target=es2020 --charset=utf8 --outfile=app.js",
+    "build": "node tools/names.mjs && esbuild src/main.js --bundle --minify --format=iife --target=es2020 --charset=utf8 --outfile=app.js",
     "test": "node test/sim.test.js"
   },
   "devDependencies": {

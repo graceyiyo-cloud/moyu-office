@@ -1,22 +1,25 @@
-// 難度與規則檢查。node test/sim.test.js [boss|staff|rules]，不指定就同時跑三段。
+// 難度與規則檢查。node test/sim.test.js [human1|human2|boss|staff|rules|trips|names]，不指定就同時跑全部。
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { Sim } from '../src/sim.js';
 import { BossBot, StaffBot } from '../src/bot.js';
-import { DAYS, BOSSES } from '../src/data.js';
-import { SEATS } from '../src/layout.js';
+import { HumanBoss, HUMANS } from './human.js';
+import { DAYS, BOSSES, KINDS, SAY, OOPS, YELL, HEAR } from '../src/data.js';
+import { SEATS, dist } from '../src/layout.js';
 const part = process.argv[2], dt = 1 / 24, N = 14;
 const avg = (a) => a.reduce((x, y) => x + y, 0) / a.length, pct = (a) => `${Math.round(avg(a) * 100)}%`;
 let bad = 0; const ok = (c, m) => { if (!c) { bad++; console.log('✗', m); } };
-const run = (s, input) => { let g = 0; while (!s.over && g++ < 20000) { s.step(dt, input(s)); s.events.length = 0; } ok(s.over, `${s.cfg.n} 沒有結束`); for (const e of [...s.staff, s.boss]) ok(Number.isFinite(e.x + e.z + e.yaw), 'NaN'); return s; };
+const run = (s, input) => { let g = 0; while (!s.over && g++ < 20000) { const i = input(s); s.events.length = 0; s.step(dt, i); } ok(s.over, `${s.cfg.n} 沒有結束`); for (const e of [...s.staff, s.boss]) ok(Number.isFinite(e.x + e.z + e.yaw), 'NaN'); return s; };
 const seats = SEATS.filter((s) => !s.vacant && !s.boss).map((s) => s.id);
 
 if (!part) {
   const f = fileURLToPath(import.meta.url);
-  const codes = await Promise.all(['boss', 'staff', 'rules'].map((p) => new Promise((res) => { let o = ''; const c = spawn(process.execPath, [f, p]); c.stdout.on('data', (d) => { o += d; }); c.stderr.on('data', (d) => { o += d; }); c.on('close', (x) => { console.log(o.trimEnd()); res(x); }); })));
+  const codes = await Promise.all(['human1', 'human2', 'boss', 'staff', 'rules', 'trips', 'names'].map((p) => new Promise((res) => { let o = ''; const c = spawn(process.execPath, [f, p]); c.stdout.on('data', (d) => { o += d; }); c.stderr.on('data', (d) => { o += d; }); c.on('close', (x) => { console.log(o.trimEnd()); res(x); }); })));
   bad = codes.filter(Boolean).length; console.log(bad ? `失敗 ${bad} 段` : '全部通過');
 }
-if (part === 'boss') { console.log('當老闆：抓到人數（過關率）高手／普通／新手');
+if (part === 'human1' || part === 'human2') { console.log('當老闆（擬真玩家，只靠畫面和聲音）：抓到 冤枉（過關率）熟練／普通／隨興');
+  DAYS.forEach((d, level) => (level < 3) === (part === 'human1') && console.log(' ', d.n, '目標', d.goal, HUMANS.map((h) => { const c = [], x = [], w = []; for (let i = 0; i < N * 2; i++) { const s = new Sim({ mode: 'boss', level, seed: i * 61 + 11 }), b = new HumanBoss(s, h); run(s, () => b.input(dt)); c.push(s.caught); x.push(s.wrong); w.push(+s.over.win); } return `${avg(c).toFixed(1)} ${avg(x).toFixed(1)}（${pct(w)}）`; }).join('　'))); }
+if (part === 'boss') { console.log('當老闆（知道所有人位置，當作上限）：抓到人數（過關率）高手／普通／新手');
   DAYS.forEach((d, level) => console.log(' ', d.n, '目標', d.goal, [1, 0.75, 0.45].map((k) => { const c = [], w = []; for (let i = 0; i < N; i++) { const s = new Sim({ mode: 'boss', level, seed: i * 97 + 5 }), b = new BossBot(s, k); run(s, () => b.input(dt)); c.push(s.caught); w.push(+s.over.win); } return `${avg(c).toFixed(1)}（${pct(w)}）`; }).join('　'))); }
 if (part === 'staff') { console.log('當員工：過關率 警告數 剩餘秒 摸魚值，高手／普通／新手');
   BOSSES.forEach((d, level) => console.log(' ', d.n, '目標', d.goal, [[0.25, 1], [0.55, 1.1], [0.9, 1.25]].map(([lag, br]) => { const w = [], st = [], l = [], f = []; for (let i = 0; i < N * 2; i++) { const s = new Sim({ mode: 'staff', level, seat: seats[i % seats.length], seed: i * 131 + 7 }), b = new StaffBot(s, lag, br); run(s, () => b.input(dt)); w.push(+s.over.win); st.push(s.strikes); l.push(s.left); f.push(s.fun); } return `${pct(w)} ${avg(st).toFixed(1)} ${avg(l).toFixed(0)}s ${avg(f).toFixed(0)}`; }).join('　'))); }
@@ -27,5 +30,30 @@ if (part === 'rules') {
   let n = 0; s = run(new Sim({ mode: 'boss', level: 0, seed: 4 }), () => ({ mx: Math.sin(++n / 60), mz: Math.cos(n / 47), grab: n % 20 === 0 })); ok(s.over.why === 'hearts', '亂抓沒有懲罰');
   s = new Sim({ mode: 'staff', level: 0, seat: '111', seed: 9 }); for (let i = 0; i < 8; i++) s.step(dt, { mz: -1 }); ok(!s.me.sit, '推搖桿沒有起身'); s.step(dt, {}); s.step(dt, { ctx: true }); ok(s.me.sit && s.me.state === 'work', '按坐下沒有坐回去');
   console.log('規則：空玩、認真上班、一直睡、亂抓、起身坐下，已檢查');
+}
+if (part === 'trips') { // 離開座位的人：會不會卡住、擠在同一點，去影印的人算不算在工作
+  let trips = 0, prints = 0, far = 0;
+  for (let i = 0; i < 24; i++) {
+    const boss = i % 2 === 0, s = new Sim(boss ? { mode: 'boss', level: i % 6, seed: i * 53 + 3 } : { mode: 'staff', level: i % 3, seat: seats[i % seats.length], seed: i * 53 + 3 }), b = boss ? new BossBot(s, 0.6) : new StaffBot(s, 0.5, 1.1), out = {};
+    run(s, () => {
+      for (const e of s.staff) {
+        if (e.me) continue; if (e.sit) { if (out[e.id] !== undefined) trips++; delete out[e.id]; continue; }
+        out[e.id] ??= s.t; if (!e.tea) { far = Math.max(far, s.t - out[e.id]); ok(s.t - out[e.id] < 75, `${e.id} 離開座位 ${Math.round(s.t - out[e.id])} 秒沒回來（${e.state}）`); }
+        if (e.state === 'print') { prints++; ok(!e.kind, `${e.id} 影印時被當成偷懶`); }
+        if (e.state === 'slack' || e.state === 'print') for (const o of s.staff) if (o !== e && !o.sit && !o.me && (o.state === 'slack' || o.state === 'print')) ok(dist(o, e) > 0.3, `${e.id} 和 ${o.id} 站在同一點`);
+      }
+      return b.input(dt);
+    });
+  }
+  ok(trips > 60, `離座只有 ${trips} 次`); ok(prints > 0, '沒有人去影印'); console.log(`離座：24 場共 ${trips} 次，最久 ${Math.round(far)} 秒回座，沒有人卡住或重疊`);
+}
+if (part === 'names') { // 名單：內建、匯入匯出、台詞長度。失敗時只印分機，不印姓名
+  const mem = {}; globalThis.localStorage = { getItem: (k) => mem[k] ?? null, setItem: (k, v) => { mem[k] = v; } }; const ctx = new Proxy({}, { get: () => () => ctx, set: () => true }); globalThis.document = { createElement: () => ({ getContext: () => ctx }) };
+  const R = await import('../src/roster.js'); ok(R.STAFF.length === 29 && seats.includes('808') && !seats.includes('807'), '座位人數不對'); for (const { id } of R.STAFF) ok(R.nameOf(id), `${id} 沒有姓名`);
+  const all = R.exportText(); ok(all.split('\n').length === 29, '匯出行數不對'); ok(R.importText(all) === 29 && R.exportText() === all && !Object.keys(R.store.names).length && !Object.keys(R.store.looks).length, '匯出再匯入不一致');
+  const [a, b] = R.STAFF.map((s) => s.id), old = R.nameOf(b); ok(R.importText(`${a}：測試 員 灰白 眼鏡 零食\n亂打的一行\n999 不存在`) === 1, '匯入行數不對'); const l = R.lookOf(a); ok(R.nameOf(a) === '測試 員' && l.g && l.f === 'snack' && R.nameOf(b) === old, '外觀或愛好沒有套用');
+  R.setPerson(a, '', l); ok(R.nameOf(a) === '' && R.labelOf(a) === `分機 ${a}`, '清空姓名後沒有改顯示分機'); R.store.looks[b] = 2; ok(R.lookOf(b).h === 2, '讀不到舊版髮型'); ok(Object.keys(R.favs()).length === 29, '愛好人數不對');
+  for (const t of [...Object.values(SAY).flat(), ...OOPS, ...YELL]) ok(t.length <= 8, `台詞太長：${t}`); for (const k of Object.keys(KINDS)) ok(SAY[k]?.length && HEAR[k], `${k} 沒有台詞或聲音`);
+  console.log('名單：29 位都有姓名、匯入匯出一致、舊存檔可讀、台詞長度，已檢查');
 }
 process.exit(bad ? 1 : 0);

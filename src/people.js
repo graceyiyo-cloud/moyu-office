@@ -22,7 +22,10 @@ const FACES = {
 };
 let faces; const faceGeo = new THREE.SphereGeometry(HR * 1.012, 22, 16, Math.PI / 2 - 0.92, 1.84, 0.92, 1.42);
 export const HAIR_N = 8, HAIR_NAMES = ['短髮', '側分', '鮑伯', '長髮', '丸子頭', '馬尾', '平頭', '捲髮'];
-const HAIRC = ['#4a3d38', '#3d3634', '#5f4d44', '#75604f', '#544540', '#8b7462'], SKIN = ['#f6d7bd', '#f2cdb0', '#eac19f', '#f8dfca'];
+// 髮色：前六種是預設會隨機到的，後兩種要自己選
+export const HAIRC = ['#4a3d38', '#3d3634', '#5f4d44', '#75604f', '#544540', '#8b7462', '#9d968d', '#7d463f'], HAIRC_NAMES = ['黑褐', '黑色', '棕色', '栗色', '深棕', '奶茶', '灰白', '酒紅'];
+const SKIN = ['#f6d7bd', '#f2cdb0', '#eac19f', '#f8dfca'];
+export const hairDefault = (id) => { const h = hash(id); return { h: h % HAIR_N, c: (h >> 3) % 6 }; };
 export const hash = (s) => { let h = 7; for (const c of String(s)) h = (h * 31 + c.charCodeAt(0)) >>> 0; return h ^ (h >>> 5); };
 
 function hair(b, n, c) {
@@ -50,6 +53,7 @@ function props() {
   G.bag = mk((b) => { b.rbox(0.13, 0.17, 0.06, 0.028, '#e9a13f', 0, 0, 0); b.box(0.1, 0.05, 0.064, '#fdf3dc', 0, 0.01, 0); b.box(0.13, 0.014, 0.03, '#d98a2d', 0, 0.085, 0); });
   G.cup = mk((b) => { b.cyl(0.036, 0.03, 0.08, '#fdf8ee', 0, 0, 0, 14); b.cyl(0.03, 0.03, 0.004, '#7b4f34', 0, 0.039, 0, 12); });
   G.cake = mk((b) => { b.cyl(0.07, 0.06, 0.01, '#fffdf7', 0, 0, 0, 16); b.rbox(0.06, 0.05, 0.06, 0.012, '#f6c9cf', 0, 0.03, 0); b.ball(0.014, '#d2453f', 0, 0.064, 0); });
+  G.paper = mk((b) => { b.box(0.21, 0.016, 0.29, '#fdfcf8', 0, 0, 0); b.box(0.15, 0.002, 0.012, '#a9b0ab', 0, 0.01, -0.09); b.box(0.15, 0.002, 0.012, '#a9b0ab', 0, 0.01, -0.06); b.box(0.11, 0.002, 0.012, '#a9b0ab', -0.02, 0.01, -0.03); });
   G.phones = mk((b) => { b.add(new THREE.TorusGeometry(HR * 1.13, 0.016, 8, 24, Math.PI), '#8f7fae', 0, 0, 0); for (const x of [-1, 1]) b.cyl(0.062, 0.062, 0.05, '#b6a6d2', x * HR * 1.08, -0.005, 0, 18, 0, 0, Math.PI / 2); });
 }
 const Z = [0, 0];
@@ -79,10 +83,10 @@ const P = {
 const KIND_POSE = { phone: 'phone', snack: 'snack', shop: 'shop', video: 'video', nap: 'nap', chat: 'chat', dessert: 'eat', coffee: 'sip', gaze: 'gaze' };
 
 export class Person {
-  constructor(id, look, boss = false) {
+  constructor(id, look = {}, boss = false) { // look：{h 髮型, c 髮色, g 眼鏡}
     faces ||= Object.fromEntries(Object.entries(FACES).map(([k, f]) => [k, faceTex(f)])); if (!G.phone) props();
     this.id = id; this.boss = boss; this.root = new THREE.Group(); this.t = (hash(id) % 100) / 10; this.cur = null; this.px = null;
-    const h = hash(id), skin = boss ? '#f0cbaa' : SKIN[h % 4], hc = boss ? '#8d867e' : HAIRC[(h >> 3) % 6]; this.look = look ?? h % HAIR_N;
+    const h = hash(id), skin = boss ? '#f0cbaa' : SKIN[h % 4], hc = boss ? '#8d867e' : HAIRC[look.c ?? hairDefault(id).c]; this.look = look.h ?? hairDefault(id).h;
     const top = boss ? '#6d5b4c' : '#3b3a40', sleeve = boss ? '#6d5b4c' : '#fbf8f2', leg = boss ? '#5a4b3f' : '#2f2e34', shirt = '#fdfaf4', tie = boss ? '#a8433d' : ['#b98a7d', '#8fa58c', '#8b93ad', '#c4a06a'][h % 4];
     const grp = (p, x, y, z) => { const g = new THREE.Group(); g.position.set(x, y, z); p.add(g); return g; }, M = (p, f, cast = true) => { const b = new Bag(); f(b); const m = b.mesh(matte, cast, true); p.add(m); return m; };
     this.hip = grp(this.root, 0, 0.6, 0); const w = boss ? 1.18 : 1;
@@ -92,14 +96,14 @@ export class Person {
       if (boss) b.add(new THREE.ConeGeometry(0.032, 0.2, 4), tie, 0, 0.25, 0.132 * w, 0.1, 0.78, 0, [1, 1, 0.5]); else { b.ball(0.022, tie, 0.026, 0.345, 0.108, [1.3, 0.9, 0.6]); b.ball(0.022, tie, -0.026, 0.345, 0.108, [1.3, 0.9, 0.6]); }
     });
     this.neck = grp(this.hip, 0, 0.42, 0); this.head = grp(this.neck, 0, 0.17, 0.01);
-    this.skull = M(this.head, (b) => { b.sph(HR, skin, 0, 0, 0, [1, 0.96, 0.96], 24, 16); for (const x of [-1, 1]) b.ball(0.036, skin, x * 0.196, -0.02, 0.005, [0.6, 1, 0.8]); b.ball(0.014, '#e2a78c', 0, -0.012, 0.198, 1, 1); hair(b, this.look, hc); if (boss) { for (const x of [-0.073, 0.073]) b.add(new THREE.TorusGeometry(0.047, 0.007, 6, 20), '#4a4039', x, 0.012, 0.196, 0, x * 3); b.box(0.05, 0.008, 0.008, '#4a4039', 0, 0.018, 0.21); } });
+    this.skull = M(this.head, (b) => { b.sph(HR, skin, 0, 0, 0, [1, 0.96, 0.96], 24, 16); for (const x of [-1, 1]) b.ball(0.036, skin, x * 0.196, -0.02, 0.005, [0.6, 1, 0.8]); b.ball(0.014, '#e2a78c', 0, -0.012, 0.198, 1, 1); hair(b, this.look, hc); if (boss || look.g) { for (const x of [-0.073, 0.073]) b.add(new THREE.TorusGeometry(0.047, 0.007, 6, 20), '#4a4039', x, 0.012, 0.196, 0, x * 3); b.box(0.05, 0.008, 0.008, '#4a4039', 0, 0.018, 0.21); } });
     this.face = new THREE.Mesh(faceGeo, faces.work); this.face.scale.set(1, 0.96, 0.96); this.head.add(this.face);
     const arm = (s) => { const u = grp(this.hip, s * 0.155 * w, 0.31, 0); M(u, (b) => b.add(new THREE.CapsuleGeometry(0.047, 0.13, 4, 10), sleeve, 0, -0.08, 0), false); const e = grp(u, 0, -0.17, 0); M(e, (b) => { b.add(new THREE.CapsuleGeometry(0.041, 0.11, 4, 10), sleeve, 0, -0.065, 0); b.ball(0.047, skin, 0, -0.165, 0, 1, 2); }, false); const hand = grp(e, 0, -0.175, 0); return { u, e, hand }; };
     this.L = arm(1); this.R = arm(-1);
     const lg = (s) => { const t = grp(this.root, s * 0.075 * w, 0.6, 0); M(t, (b) => b.add(new THREE.CapsuleGeometry(0.062 * w, 0.2, 4, 10), leg, 0, -0.13, 0)); const k = grp(t, 0, -0.27, 0); M(k, (b) => { b.add(new THREE.CapsuleGeometry(0.052, 0.18, 4, 10), leg, 0, -0.12, 0); b.rbox(0.09, 0.07, 0.17, 0.034, boss ? '#3b2d25' : '#1f1e22', 0, -0.285, 0.035); }); return { t, k }; };
     this.l1 = lg(1); this.l2 = lg(-1);
     const pr = (g, p, x, y, z, rx = 0, ry = 0) => { const m = new THREE.Mesh(g, matte); m.position.set(x, y, z); m.rotation.set(rx, ry, 0); m.visible = false; p.add(m); return m; };
-    this.pr = { phone: pr(G.phone, this.R.hand, 0, -0.05, 0.02, -2.9), snack: pr(G.bag, this.L.hand, -0.02, -0.02, 0.05, 1.9), coffee: pr(G.cup, this.R.hand, 0, -0.03, 0.05, 2.5), dessert: pr(G.cake, this.L.hand, 0, -0.05, 0.03, 1.75), video: pr(G.phones, this.head, 0, 0.03, 0) };
+    this.pr = { phone: pr(G.phone, this.R.hand, 0, -0.05, 0.02, -2.9), snack: pr(G.bag, this.L.hand, -0.02, -0.02, 0.05, 1.9), coffee: pr(G.cup, this.R.hand, 0, -0.03, 0.05, 2.5), dessert: pr(G.cake, this.L.hand, 0, -0.05, 0.03, 1.75), video: pr(G.phones, this.head, 0, 0.03, 0), paper: pr(G.paper, this.hip, 0, 0.17, 0.3, 0.12) };
     if (boss) this.root.scale.setScalar(1.1);
   }
   dispose() { this.root.traverse((o) => { if (o.isMesh && o.geometry !== faceGeo && !Object.values(G).includes(o.geometry)) o.geometry.dispose(); }); this.root.removeFromParent(); }
@@ -113,10 +117,11 @@ export class Person {
     } else if (kind) { name = KIND_POSE[kind]; face = kind === 'nap' ? 'sleep' : 'fun'; }
     else if (e.state === 'hide') { name = sit ? 'hide' : 'stand'; face = 'shock'; }
     else if (e.state === 'scold') { name = 'scold'; face = 'sad'; }
+    else if (e.state === 'print' && !(e.huff > 0)) name = 'carry';
     else if (e.huff > 0) { name = 'huff'; face = 'angry'; }
     else { name = sit ? 'type' : e.v > 0.15 ? 'walk' : 'stand'; if (e.smug > 0) face = 'smug'; if (e.sweat > 0) face = 'sad'; if (e.coughT > 0) { e.coughT -= dt; face = 'smug'; } }
     if (o.pose) name = o.pose; if (o.face) face = o.face; this.setFace(face);
-    for (const k in this.pr) this.pr[k].visible = kind === k;
+    for (const k in this.pr) this.pr[k].visible = kind === k; this.pr.paper.visible = !!e.paper;
     const p = P[name], T = { lean: p.lean, hp: p.hp, hy: p.hy || 0, hr: p.hr || 0, l0: p.l[0], l1: p.l[1], l2: p.l[2], r0: p.r[0], r1: p.r[1], r2: p.r[2], tL: sit ? p.th ?? -1.5 : p.th ?? 0, sL: sit ? p.sh ?? 1.45 : p.sh ?? 0, tR: 0, sR: 0, y: sit ? 0.5 : p.y ?? 0.6, z: sit ? 0.12 + (p.z || 0) : 0 }; T.tR = T.tL; T.sR = T.sL;
     const s = Math.sin;
     if (name === 'type') { T.l2 += s(t * 13) * 0.1; T.r2 += s(t * 11 + 1) * 0.1; T.hp += s(t * 0.8) * 0.04; }
@@ -132,6 +137,7 @@ export class Person {
     if (name === 'cheer') { T.l1 += s(t * 9) * 0.2; T.r1 -= s(t * 9) * 0.2; T.y += Math.abs(s(t * 7)) * 0.05; }
     if (name === 'scold') T.hp += s(t * 3) * 0.04;
     if (name === 'walk' || (name === 'sneak' && e.v > 0.1)) { this.ph = (this.ph || 0) + dt * (name === 'walk' ? 4 + e.v * 2.6 : 6.5); const a = s(this.ph), k = name === 'walk' ? 0.62 : 0.4; T.tL += a * k; T.tR -= a * k; T.sL += Math.max(0, -a) * 0.7 + 0.08; T.sR += Math.max(0, a) * 0.7 + 0.08; if (name === 'walk') { T.l0 -= a * 0.55; T.r0 += a * 0.55; } T.y += Math.abs(Math.cos(this.ph)) * 0.022; }
+    if (e.paper && name !== 'huff') { T.l0 = T.r0 = -0.62; T.l1 = 0.08; T.r1 = -0.08; T.l2 = T.r2 = -1.2; }
     if (name === 'hide' && !o.still) { T.hr = s(t * 40) * 0.03; }
     const C = this.cur ||= { ...T }, k = Math.min(1, dt * (e.state === 'hide' || name === 'grab' ? 22 : name === 'type' || name === 'walk' ? 14 : 9)); for (const i in T) C[i] += (T[i] - C[i]) * k;
     const hx = (e.head || 0); this.hy = (this.hy || 0) + (hx - (this.hy || 0)) * Math.min(1, dt * 12); const tw = kind === 'nap' ? 0 : this.hy;
