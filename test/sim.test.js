@@ -47,13 +47,22 @@ if (part === 'trips') { // 離開座位的人：會不會卡住、擠在同一�
   }
   ok(trips > 60, `離座只有 ${trips} 次`); ok(prints > 0, '沒有人去影印'); console.log(`離座：24 場共 ${trips} 次，最久 ${Math.round(far)} 秒回座，沒有人卡住或重疊`);
 }
-if (part === 'names') { // 名單：內建、匯入匯出、台詞長度。失敗時只印分機，不印姓名
+if (part === 'names') { // 名單：加密、匯入匯出、台詞長度。失敗時不印姓名和密語
   const mem = {}; globalThis.localStorage = { getItem: (k) => mem[k] ?? null, setItem: (k, v) => { mem[k] = v; } }; const ctx = new Proxy({}, { get: () => () => ctx, set: () => true }); globalThis.document = { createElement: () => ({ getContext: () => ctx }) };
-  const R = await import('../src/roster.js'); ok(R.STAFF.length === 29 && seats.includes('808') && !seats.includes('807'), '座位人數不對'); for (const { id } of R.STAFF) ok(R.nameOf(id), `${id} 沒有姓名`);
+  const R = await import('../src/roster.js'), L = await import('../src/lock.js'); ok(R.STAFF.length === 29 && seats.includes('808') && !seats.includes('807'), '座位人數不對');
+  const fake = Object.fromEntries(R.STAFF.map((s) => [s.id, `人${s.id}`])), make = async (p) => { const b = { n: 1000, s: L.random(16) }; return L.seal(await L.toKey(p, b), b, fake); }, box = await make('測試用的密語abc'), box2 = await make('換過的另一組密語');
+  ok(R.locked() && R.STAFF.every((s) => !R.nameOf(s.id) && R.labelOf(s.id) === `分機 ${s.id}`), '沒有密語也看得到姓名'); for (const p of ['', '測試用的密語', '測試用的密語abd']) ok(!(await R.unlock(p, box)) && R.locked() && !R.store.key, '錯的密語解開了');
+  ok(await R.unlock(' 測試用的「密語」ＡＢＣ ', box) && !R.locked() && R.STAFF.every((s) => R.nameOf(s.id) === fake[s.id]), '對的密語解不開'); ok(await R.unlockSaved(box), '沒有記住這台裝置'); ok(!(await R.unlockSaved(box2)) && !R.store.key, '換密語後舊金鑰還能用');
   const all = R.exportText(); ok(all.split('\n').length === 29, '匯出行數不對'); ok(R.importText(all) === 29 && R.exportText() === all && !Object.keys(R.store.names).length && !Object.keys(R.store.looks).length, '匯出再匯入不一致');
   const [a, b] = R.STAFF.map((s) => s.id), old = R.nameOf(b); ok(R.importText(`${a}：測試 員 灰白 眼鏡 零食\n亂打的一行\n999 不存在`) === 1, '匯入行數不對'); const l = R.lookOf(a); ok(R.nameOf(a) === '測試 員' && l.g && l.f === 'snack' && R.nameOf(b) === old, '外觀或愛好沒有套用');
   R.setPerson(a, '', l); ok(R.nameOf(a) === '' && R.labelOf(a) === `分機 ${a}`, '清空姓名後沒有改顯示分機'); R.store.looks[b] = 2; ok(R.lookOf(b).h === 2, '讀不到舊版髮型'); ok(Object.keys(R.favs()).length === 29, '愛好人數不對');
   for (const t of [...Object.values(SAY).flat(), ...OOPS, ...YELL]) ok(t.length <= 8, `台詞太長：${t}`); for (const k of Object.keys(KINDS)) ok(SAY[k]?.length && HEAR[k], `${k} 沒有台詞或聲音`);
-  console.log('名單：29 位都有姓名、匯入匯出一致、舊存檔可讀、台詞長度，已檢查');
+  const { existsSync, readFileSync, readdirSync } = await import('node:fs'), root = new URL('../', import.meta.url), real = new URL('roster.local.js', root), read = (f) => readFileSync(new URL(f, root), 'utf8'); let leak = '';
+  if (existsSync(real)) { // 這台電腦有名單時，確認要發布的檔案解得開，而且沒有明文
+    const w = {}; new Function('window', read('roster.local.js'))(w); const { LOCKED } = await import('../src/names.js'), text = JSON.stringify(w.MOYU_ROSTER), secret = [w.MOYU_PASS, L.tidy(w.MOYU_PASS), ...Object.values(w.MOYU_ROSTER).map((v) => v.split(/\s+/)[0]).filter((v) => v.length > 1), Buffer.from(text).toString('base64').slice(0, 32)];
+    ok(Object.keys(w.MOYU_ROSTER).length === 29 && JSON.stringify(await L.open(await L.toKey(w.MOYU_PASS, LOCKED), LOCKED)) === text && read('app.js').includes(LOCKED.d), 'names.js 或 app.js 不是最新名單，要重新打包');
+    const files = ['./', 'src/', 'test/', 'tools/'].flatMap((d) => readdirSync(new URL(d, root), { withFileTypes: true }).filter((f) => f.isFile() && f.name !== 'roster.local.js').map((f) => d + f.name)); for (const f of files) { const t = read(f); ok(!secret.some((x) => t.includes(x)), `${f} 裡有明文姓名或密語`); } leak = `、${files.length} 個檔案沒有明文`;
+  }
+  console.log(`名單：密語、匯入匯出、舊存檔、台詞長度${leak}，已檢查`);
 }
 process.exit(bad ? 1 : 0);

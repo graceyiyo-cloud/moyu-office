@@ -1,12 +1,13 @@
-// 名單：內建（names.js）→ 本機 roster.local.js → 瀏覽器裡自己改的，後面的蓋過前面的。
+// 名單：內建（names.js，輸入密語才解得開）→ 本機 roster.local.js → 瀏覽器裡自己改的，後面的蓋過前面的。
 // 每個人一行字：姓名 髮型 髮色 眼鏡 愛做的事，除了姓名都可以省略。
 import { SEATS } from './layout.js';
 import { KINDS, SEAT_KINDS, favDefault } from './data.js';
 import { HAIR_NAMES, HAIRC_NAMES, hairDefault } from './people.js';
-import { BUILTIN } from './names.js';
+import { LOCKED } from './names.js';
+import { toKey, open } from './lock.js';
 const KEY = 'moyu-office.v1';
 const load = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } };
-export const store = { names: {}, looks: {}, days: {}, bosses: {}, tally: {}, seat: null, sound: true, best: 0, seen: {}, ...load() };
+export const store = { names: {}, looks: {}, days: {}, bosses: {}, tally: {}, seat: null, sound: true, best: 0, seen: {}, key: '', ...load() };
 export const save = () => { try { localStorage.setItem(KEY, JSON.stringify(store)); } catch { /* 無痕模式 */ } };
 export const STAFF = SEATS.filter((s) => !s.vacant && !s.boss);
 
@@ -21,8 +22,11 @@ export function parse(t) {
   o.n = name.join(' ').slice(0, 8); return o;
 }
 const table = (o) => Object.fromEntries(Object.entries(o && typeof o === 'object' ? o : {}).map(([k, v]) => [k, parse(v)]));
-const decode = (s) => { try { return JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(s), (c) => c.charCodeAt(0)))); } catch { return {}; } };
-const base = table(decode(BUILTIN)); let local = {};
+let base = {}, local = {};
+// 解開後只記住金鑰，不記密語；換了密語，舊金鑰就失效，要重新輸入
+export const locked = () => !!LOCKED && !!globalThis.crypto?.subtle && !Object.keys(base).length && !Object.keys(local).length;
+export async function unlock(pass, box = LOCKED) { const key = await toKey(pass, box), o = await open(key, box); if (o) { base = table(o); store.key = key; save(); } return !!o; }
+export async function unlockSaved(box = LOCKED) { if (!box || !store.key) return false; const o = await open(store.key, box); if (o) base = table(o); else { store.key = ''; save(); } return !!o; }
 export const setLocal = (o) => { local = table(o); };
 const given = (id) => ({ ...base[id], ...local[id] }); // 名單裡寫的，不含瀏覽器裡改的
 const mine = (id) => { const v = store.looks[id]; return typeof v === 'number' ? { h: v } : v || {}; }; // 舊版只存髮型編號

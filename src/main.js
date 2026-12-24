@@ -4,7 +4,7 @@ import { View } from './view.js';
 import { SEATS, CHART, clamp, wrap, dist } from './layout.js';
 import { KINDS, SEAT_KINDS, DAYS, BOSSES, HEAR } from './data.js';
 import { HAIR_N, HAIR_NAMES, HAIRC, HAIRC_NAMES } from './people.js';
-import { store, save, STAFF, FAV_NAMES, nameOf, labelOf, lookOf, favs, setPerson, setLocal, exportText, importText } from './roster.js';
+import { store, save, STAFF, FAV_NAMES, nameOf, labelOf, lookOf, favs, setPerson, setLocal, locked, unlock, unlockSaved, exportText, importText } from './roster.js';
 import { icon } from './icons.js';
 import * as snd from './audio.js';
 
@@ -29,10 +29,10 @@ const stars = (n) => [0, 1, 2].map((i) => icon('star').replace('<svg', `<svg cla
 
 // ── 選單 ──
 const SCREENS = {
-  home: () => `<section class="home"><h1>摸魚辦公室</h1><div class="cells two"><button data-go="boss"><em>抓偷懶</em><b>當老闆</b></button><button data-go="staff"><em>偷偷摸魚</em><b>當員工</b></button></div><div class="row"><button class="pill" data-go="roster">${icon('users')}名單</button><button class="pill" data-act="sound" aria-label="聲音">${icon(store.sound ? 'sound' : 'mute')}</button></div></section>`,
+  home: () => `<section class="home"><h1>摸魚辦公室</h1><div class="cells two"><button data-go="boss"><em>抓偷懶</em><b>當老闆</b></button><button data-go="staff"><em>偷偷摸魚</em><b>當員工</b></button></div><div class="row"><button class="pill" data-go="roster">${icon('users')}名單</button>${locked() ? `<button class="pill" data-act="pass">${icon('lock')}輸入密語</button>` : ''}<button class="pill" data-act="sound" aria-label="聲音">${icon(store.sound ? 'sound' : 'mute')}</button></div></section>`,
   boss: () => page('今天星期幾', `<div class="cells days">${DAYS.map((d, i) => { const r = store.days[i] || {}; return `<button data-day="${i}"><em>${d.n}</em><b>${d.over ? '不限' : `抓 ${d.goal} 個`}</b><small>${d.note}</small><span class="st">${d.over ? (r.best ? `<small>最多 ${r.best} 個</small>` : '') : stars(r.stars || 0)}</span></button>`; }).join('')}</div>${rank()}`),
   staff: () => page('坐哪一格', `<div class="cells seg">${BOSSES.map((b, i) => `<button data-boss="${i}" class="${i === (store.lv || 0) ? 'on' : ''}" aria-pressed="${i === (store.lv || 0)}"><b>${b.n}</b><small>${b.note}</small><span class="st">${stars((store.bosses[i] || {}).stars || 0)}</span></button>`).join('')}</div><div class="scroll">${chart((s) => ({ cls: s.id === store.seat ? 'on' : '' }))}</div><button class="go" data-act="work" ${store.seat ? '' : 'disabled'}>${store.seat ? `${esc(labelOf(store.seat))} 上班` : '先選座位'}</button>`),
-  roster: () => page('名單', `<div class="scroll">${chart(() => ({}))}</div>`, `<button class="pill" data-act="paste">${icon('paste')}貼上</button><button class="pill" data-act="copy">${icon('copy')}複製</button>`),
+  roster: () => page('名單', `<div class="scroll">${chart(() => ({}))}</div>${locked() ? `<div class="foot"><button class="go" data-act="pass">${icon('lock')}輸入密語</button></div>` : ''}`, `<button class="pill" data-act="paste">${icon('paste')}貼上</button><button class="pill" data-act="copy">${icon('copy')}複製</button>`),
 };
 const page = (t, body, extra = '') => `<section class="page"><div class="head"><button class="ic" data-act="back" aria-label="返回">${icon('back')}</button><h2>${t}</h2>${extra}</div><div class="body">${body}</div></section>`;
 function show(s) {
@@ -49,7 +49,7 @@ function goTo(s) { nav(s); render(s); }
 function render(s) {
   if (s === 'play') { if (game) resume(); else history.back(); return; }
   if (s === 'pause') { if (game && !ended) pause(); else history.back(); return; }
-  if (s === 'edit' || s === 'paste') { history.back(); return; }
+  if (['edit', 'paste', 'pass'].includes(s)) { history.back(); return; }
   closeSheet(); if (game) stopGame(); if (!SCREENS[s]) s = 'home'; show(s);
 }
 addEventListener('popstate', (e) => { const s = e.state?.s || 'home'; if (!sheet.hidden && (s === 'roster')) { closeSheet(); show('roster'); return; } render(s); });
@@ -213,6 +213,16 @@ function drawEdit() {
   on('[data-tone]', (d) => +d.tone === edit.c); on('[data-specs]', () => !!edit.g); on('[data-fav]', (d) => d.fav === edit.f);
   view.setFaces([{ cv: $('.face', sheet), id: edit.id, look: { ...edit }, ...acting(edit.f) }]);
 }
+// 密語：輸入一次，這台裝置就會記住
+function askPass() {
+  nav('pass'); openSheet(`<h2>輸入密語</h2><input class="field" autocomplete="off" autocapitalize="none" spellcheck="false" enterkeyhint="done" aria-label="密語" aria-describedby="no"><p id="no" role="alert"></p><button class="go" data-act="unlock">解鎖</button>`); $('.card', sheet).classList.add('key');
+  const f = $('.field', sheet); f.oninput = () => { f.classList.remove('bad'); $('#no').textContent = ''; }; f.onkeydown = (e) => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); act('unlock'); } }; f.focus();
+}
+async function tryPass() {
+  const f = $('.field', sheet), b = $('.go', sheet); if (b.disabled) return; if (!f.value.trim()) { f.focus(); return; }
+  b.disabled = true; const ok = await unlock(f.value).catch(() => false); b.disabled = false;
+  if (ok) { if (!game) view.makePeople(); if (f.isConnected) history.back(); else if (!game) show(state); note('已顯示姓名'); } else if (f.isConnected) { f.classList.remove('bad'); void f.offsetWidth; f.classList.add('bad'); $('#no').textContent = '密語不對'; f.focus(); f.select(); }
+}
 async function act(a) {
   snd.unlock(); snd.play('tap');
   if (a === 'back' || a === 'quit') { if (a === 'quit') history.go(sim.over ? -2 : -1); else history.back(); }
@@ -222,6 +232,8 @@ async function act(a) {
   if (a === 'again' || a === 'next') { const g = game; if (history.state?.s === 'pause') nav('play'); else history.replaceState({ s: 'play' }, '', '#play'); startGame(g.mode, g.level + (a === 'next' ? 1 : 0), g.seat); }
   if (a === 'done') { setPerson(edit.id, $('.field', sheet).value, edit); view.addPerson(edit.id); history.back(); }
   if (a === 'share') share();
+  if (a === 'pass') askPass();
+  if (a === 'unlock') tryPass();
   if (a === 'copy') { const t = exportText(); try { await navigator.clipboard.writeText(t); note('已複製'); } catch { nav('paste'); openSheet(`<h2>名單</h2><textarea class="field" readonly>${esc(t)}</textarea>`); $('.field', sheet).select(); } }
   if (a === 'paste') { nav('paste'); openSheet(`<h2>貼上名單</h2><textarea class="field" placeholder="111 王小明&#10;112 陳小美" aria-label="名單"></textarea><button class="go" data-act="import">套用</button>`); $('.field', sheet).focus(); }
   if (a === 'import') { const n = importText($('.field', sheet).value); if (!n) { $('.field', sheet).focus(); note('每行一位：分機 空格 姓名'); return; } view.makePeople(); history.back(); note(`已更新 ${n} 位`); }
@@ -239,10 +251,10 @@ addEventListener('click', (e) => {
 // ── 啟動 ──
 const localRoster = () => new Promise((res) => { if (location.protocol !== 'file:' && !['localhost', '127.0.0.1'].includes(location.hostname)) return res(); const s = document.createElement('script'); s.src = 'roster.local.js'; s.onload = () => { setLocal(window.MOYU_ROSTER); res(); }; s.onerror = () => res(); document.head.append(s); });
 (async () => {
-  await localRoster(); snd.setOn(store.sound); $('#bView').innerHTML = icon('view'); $('#bPause').innerHTML = icon('pause');
+  await localRoster(); await unlockSaved(); snd.setOn(store.sound); $('#bView').innerHTML = icon('view'); $('#bPause').innerHTML = icon('pause');
   try { view = new View(); } catch { scrEl.innerHTML = '<section class="home"><h1>摸魚辦公室</h1><div class="pill">這個瀏覽器無法顯示 3D，請改用 Chrome</div></section>'; return; }
   demo(); bindInput(); const s = history.state?.s || location.hash.slice(1);
-  if (history.state?.s && s !== 'home') { if (['play', 'result'].includes(s)) history.go(-2); else if (['pause', 'edit', 'paste'].includes(s)) history.back(); else show(s); } else if (['boss', 'staff', 'roster'].includes(s)) { history.replaceState({ s: 'home' }, '', '#home'); goTo(s); } else { history.replaceState({ s: 'home' }, '', '#home'); show('home'); }
+  if (history.state?.s && s !== 'home') { if (['play', 'result'].includes(s)) history.go(-2); else if (['pause', 'edit', 'paste', 'pass'].includes(s)) history.back(); else show(s); } else if (['boss', 'staff', 'roster'].includes(s)) { history.replaceState({ s: 'home' }, '', '#home'); goTo(s); } else { history.replaceState({ s: 'home' }, '', '#home'); show('home'); }
   requestAnimationFrame(loop); if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
   window.__moyu = { get sim() { return sim; }, view, inp, get game() { return game; } };
 })();

@@ -103,7 +103,9 @@ button.seat:hover{background:#fdf0e2}.seat.on{background:#f3d3bf}.seat.none{back
 .king{display:flex;align-items:center;gap:13px;width:100%;border:1.5px solid var(--line);border-radius:8px;padding:8px 14px 8px 9px}.king .face{width:66px;height:66px}.king div{display:grid;gap:2px;flex:1}.king small{font-size:14px;line-height:1.2;color:var(--soft)}.king b{font:700 25px/1.15 var(--kai)}.king em{font:700 21px/1 var(--kai);color:var(--seal);border:2.5px solid var(--seal);border-radius:7px;padding:4px 7px 6px;transform:rotate(-7deg);white-space:nowrap}
 .card{position:relative;background:var(--paper);border-radius:20px;padding:24px 26px 26px;width:min(440px,100%);max-height:100%;overflow:auto;display:grid;gap:17px;justify-items:center;animation:up .22s ease-out}
 @keyframes up{from{transform:translateY(16px);opacity:0}}
-.card h2{font:700 36px/1.15 var(--kai);text-align:center}.card p{color:var(--soft);text-align:center;margin-top:-9px}
+.card h2{font:700 36px/1.15 var(--kai);text-align:center}.card p{color:var(--soft);text-align:center;margin-top:-9px}.card p:empty{display:none}
+/* 輸入密語：靠上，不被手機鍵盤蓋住 */
+.card.key{align-self:start;margin-top:min(13vh,110px)}.card.key p{color:var(--seal)}.field.bad{border-color:var(--seal);animation:no .3s}@keyframes no{25%{translate:-7px}50%{translate:5px}75%{translate:-3px}}.foot{display:flex;justify-content:center;flex:none}
 .card.wide{width:min(680px,100%);gap:13px}.card .chart{min-width:0;pointer-events:none}
 .card .go{width:100%;justify-content:center;padding:0 12px;white-space:nowrap}.btns{display:grid;gap:10px;width:100%}.btns.h{grid-template-columns:1fr 1fr}.btns .full{grid-column:1/-1}.card.wide .btns{position:sticky;bottom:-26px;margin:-8px 0 -26px;padding:8px 0 26px;background:var(--paper);z-index:1}.share{position:absolute;top:12px;right:12px;background:var(--oat)}
 .stars{display:flex;gap:6px;color:#d49a35}.stars svg{width:42px;height:42px}.stars svg.on path{fill:currentColor}.stars svg:not(.on){opacity:.3}
@@ -125,13 +127,13 @@ button.seat:hover{background:#fdf0e2}.seat.on{background:#f3d3bf}.seat.none{back
 @media (max-height:520px){
  .page{padding-top:calc(8px + var(--st));padding-bottom:calc(8px + var(--sb))}.head{position:relative}.head h2{font-size:22px}.ic{width:44px;height:44px}
  #goal{position:absolute;top:calc(10px + var(--st));left:50%;transform:translateX(-50%);margin:0}#eye{top:calc(74px + var(--st))}#toast{top:calc(140px + var(--st))}[data-m=boss] #toast{top:calc(56px + var(--st))}.meters{width:240px}
- .stamps i{width:25px;height:27px}.home h1{font-size:15vh}.home{gap:9px;padding-bottom:calc(16px + var(--sb))}.two button{padding:9px}.body{gap:12px;padding:8px 0}.days button{min-height:120px}.seg button{padding:5px}.seg small{display:none}.go{height:48px}.card{padding:16px 20px;gap:10px}.chart{min-width:640px;max-width:720px;margin:0 auto}.face{width:84px;height:84px}.stars svg{width:30px;height:30px}.card h2{font-size:27px}
+ .stamps i{width:25px;height:27px}.home h1{font-size:15vh}.home{gap:9px;padding-bottom:calc(16px + var(--sb))}.two button{padding:9px}.body{gap:12px;padding:8px 0}.days button{min-height:120px}.seg button{padding:5px}.seg small{display:none}.go{height:48px}.card{padding:16px 20px;gap:10px}.chart{min-width:640px;max-width:720px;margin:0 auto}.face{width:84px;height:84px}.stars svg{width:30px;height:30px}.card h2{font-size:27px}.foot{margin-top:-7px}.foot .go{height:42px;font-size:17px}
  /* 手機橫向：抓人結算的標題、星星、數字排一列，按鈕排一列；摸魚結算和編輯分左右兩欄 */
  .card.wide{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:9px 24px}.card.wide>.king,.card.wide>.chart,.card.wide>.btns{flex:0 0 100%}.card.wide .btns{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:1fr;bottom:-16px;margin:-4px 0 -16px;padding:4px 0 14px}.card.wide .full{grid-column:auto}.card.wide .go{height:44px}.nums{gap:20px}.nums b{font-size:23px}.king{padding:5px 14px 5px 7px}.king .face{width:46px;height:46px}.king div{display:flex;align-items:baseline;gap:12px}
  .card.edit{width:min(700px,100%);grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);column-gap:24px;align-items:center}.card.edit>*{grid-column:2}.card.edit>.face{grid-area:1/1/3/2;width:116px;height:116px}.card.edit>.hair{grid-area:3/1/5/2}
  .card.mine{width:min(640px,100%);grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);column-gap:22px;align-items:center}.card.mine>*{grid-column:1}.card.mine>.list{grid-area:1/2/4/3}.card.mine>.btns{grid-column:1/-1}.card.mine>.share{right:auto;left:12px}
 }
-@media (prefers-reduced-motion:reduce){.bub,.card,.stamps i{animation:none!important}}
+@media (prefers-reduced-motion:reduce){.bub,.card,.stamps i,.field{animation:none!important}}
 
 .body>*{flex:none}
 @media (max-height:640px){.body>.go{position:fixed;z-index:2;top:calc(8px + var(--st));right:calc(16px + var(--sr));height:44px;font-size:17px;padding:0 20px}}

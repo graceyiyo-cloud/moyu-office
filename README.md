@@ -11,12 +11,13 @@
 - 電腦：WASD／方向鍵移動，滑鼠拖曳轉鏡頭、滾輪縮放，Shift 躡腳，空白鍵抓人或互動，1–5 摸魚，V 切換視角，Esc 暫停。
 
 ## 名單
-線上版內建同事姓名，**有網址的人都看得到姓名和分機**。
+線上版的姓名用密語加密，**沒有密語的人只看得到分機**。在首頁或「名單」按「輸入密語」，每台裝置輸入一次就會記住（只記金鑰，不記密語）。
 
-- 來源是本機的 `roster.local.js`（已列入 `.gitignore`，**不要提交**），`npm run build` 時由 `tools/names.mjs` 編碼成 `src/names.js`，一起打包進 `app.js`。編碼只是讓搜尋引擎和 GitHub 搜尋不會直接找到姓名，不是加密；網頁也加了 `noindex`。程式、文件、測試和提交訊息都不要寫出姓名。
-- 改名單：編輯 `roster.local.js` → `npm run build` → 提交並 push，所有人就會看到新的。每個人一行「姓名 髮型 髮色 眼鏡 最愛」，姓名以外都可以省略，省略時依分機決定。
+- 名單和密語都寫在本機的 `roster.local.js`（已列入 `.gitignore`，**不要提交**）。`npm run build` 時由 `tools/names.mjs` 加密成 `src/names.js`（PBKDF2＋AES-GCM，見 `src/lock.js`），一起打包進 `app.js`。程式、文件、測試和提交訊息都不要寫出姓名或密語，`npm test` 會檢查。
+- 改名單：編輯 `roster.local.js` → `npm run build` → 提交並 push，大家不用重新輸入密語。每個人一行「姓名 髮型 髮色 眼鏡 最愛」，姓名以外都可以省略，省略時依分機決定。
+- 換密語：改 `roster.local.js` 的 `MOYU_PASS`，其餘步驟相同，之後大家要重新輸入。加密後的名單任何人都能下載，密語太簡單會被猜出來，所以太短、全是數字或含「摸魚」時會停止打包。
 - 玩家也能在首頁「名單」改姓名、髮型、髮色、眼鏡、最愛，只存在自己的瀏覽器。「複製」可取出整份名單，在別台裝置「貼上」，或拿來更新 `roster.local.js`。
-- 要把姓名拿掉：先把 `roster.local.js` 移到別處，把 `src/names.js` 的 `BUILTIN` 改成空字串，重新打包並 push，畫面會改顯示分機。Git 歷史裡仍有舊的編碼。
+- 要把姓名整個拿掉：先把 `roster.local.js` 移到別處，把 `src/names.js` 改成 `export const LOCKED = null;`，重新打包並 push。
 
 ## 開發
 - `npm install` 後 `npm run build`，把 `src/` 打包成 `app.js`（改完 `src/` 一定要重新打包）
