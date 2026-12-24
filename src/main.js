@@ -4,7 +4,7 @@ import { View } from './view.js';
 import { SEATS, CHART, clamp, wrap, dist } from './layout.js';
 import { KINDS, SEAT_KINDS, DAYS, BOSSES, HEAR } from './data.js';
 import { HAIR_N, HAIR_NAMES, HAIRC, HAIRC_NAMES } from './people.js';
-import { store, save, STAFF, FAV_NAMES, nameOf, labelOf, lookOf, recast, favs, setPerson, setLocal, locked, unlock, unlockSaved, exportText, importText } from './roster.js';
+import { store, save, STAFF, FAV_NAMES, nameOf, labelOf, called, lookOf, recast, favs, setPerson, setLocal, locked, unlock, unlockSaved, exportText, importText } from './roster.js';
 import { icon } from './icons.js';
 import * as snd from './audio.js';
 
@@ -18,7 +18,7 @@ const inp = { sx: 0, sy: 0, keys: new Set(), sneak: false, shift: false, grab: f
 const HALF = [[CHART.x, CHART.mid - CHART.x], [CHART.mid, CHART.x + CHART.w - CHART.mid]];
 function chart(cell, tag = 'button') {
   return `<div class="chart">${HALF.map(([hx, hw]) => `<div class="half" style="--w:${hw}">${SEATS.filter((s) => s.chart[0] >= hx && s.chart[0] < hx + hw).map((s) => { const [x, y, w, h] = s.chart, c = cell(s) || {}; const st = `left:${(x - hx) / hw * 100}%;top:${(y - CHART.y) / CHART.h * 100}%;width:${w / hw * 100}%;height:${h / CHART.h * 100}%`; const t = s.vacant || s.boss || tag !== 'button' ? 'div' : 'button';
-    return `<${t} class="seat ${s.tall ? 'tall' : ''} ${s.vacant ? 'none' : ''} ${s.boss ? 'boss' : ''} ${c.cls || ''}" style="${st}" ${t === 'button' ? `data-seat="${s.id}" aria-label="${esc(labelOf(s.id))}"` : ''}>${s.boss ? '<b>老闆</b>' : s.id === '-' ? '' : `<i>${s.id}</i>`}${s.vacant || s.boss ? '' : `<b>${esc(nameOf(s.id))}</b>`}${c.html || ''}</${t}>`; }).join('')}</div>`).join('')}</div>`;
+    return `<${t} class="seat ${s.tall ? 'tall' : ''} ${s.vacant ? 'none' : ''} ${s.boss ? 'boss' : ''} ${c.cls || ''}" style="${st}" ${t === 'button' ? `data-seat="${s.id}" aria-label="${esc(labelOf(s.id))}"` : ''}>${s.boss ? `<b>${esc(labelOf('boss'))}</b>` : s.id === '-' ? '' : `<i>${s.id}</i>`}${s.vacant || s.boss ? '' : `<b>${esc(nameOf(s.id))}</b>`}${c.html || ''}</${t}>`; }).join('')}</div>`).join('')}</div>`;
 }
 // 摸魚榜：自己當老闆時累計抓到的次數
 const face = (id) => `<canvas class="face" data-face="${id}" width="220" height="220" aria-hidden="true"></canvas>`;
@@ -29,9 +29,9 @@ const stars = (n) => [0, 1, 2].map((i) => icon('star').replace('<svg', `<svg cla
 
 // ── 選單 ──
 const SCREENS = {
-  home: () => `<section class="home"><h1>摸魚辦公室</h1><div class="cells two"><button data-go="boss"><em>抓偷懶</em><b>當老闆</b></button><button data-go="staff"><em>偷偷摸魚</em><b>當員工</b></button></div><div class="row"><button class="pill" data-go="roster">${icon('users')}名單</button>${locked() ? `<button class="pill" data-act="pass">${icon('lock')}輸入密語</button>` : ''}<button class="pill" data-act="sound" aria-label="聲音">${icon(store.sound ? 'sound' : 'mute')}</button></div></section>`,
+  home: () => `<section class="home"><h1>摸魚辦公室</h1><div class="cells two"><button data-go="boss"><em>抓偷懶</em><b>${esc(called('當老闆'))}</b></button><button data-go="staff"><em>偷偷摸魚</em><b>當員工</b></button></div><div class="row"><button class="pill" data-go="roster">${icon('users')}名單</button>${locked() ? `<button class="pill" data-act="pass">${icon('lock')}輸入密語</button>` : ''}<button class="pill" data-act="sound" aria-label="聲音">${icon(store.sound ? 'sound' : 'mute')}</button></div></section>`,
   boss: () => page('今天星期幾', `<div class="cells days">${DAYS.map((d, i) => { const r = store.days[i] || {}; return `<button data-day="${i}"><em>${d.n}</em><b>${d.over ? '不限' : `抓 ${d.goal} 個`}</b><small>${d.note}</small><span class="st">${d.over ? (r.best ? `<small>最多 ${r.best} 個</small>` : '') : stars(r.stars || 0)}</span></button>`; }).join('')}</div>${rank()}`),
-  staff: () => page('坐哪一格', `<div class="cells seg">${BOSSES.map((b, i) => `<button data-boss="${i}" class="${i === (store.lv || 0) ? 'on' : ''}" aria-pressed="${i === (store.lv || 0)}"><b>${b.n}</b><small>${b.note}</small><span class="st">${stars((store.bosses[i] || {}).stars || 0)}</span></button>`).join('')}</div><div class="scroll">${chart((s) => ({ cls: s.id === store.seat ? 'on' : '' }))}</div><button class="go" data-act="work" ${store.seat ? '' : 'disabled'}>${store.seat ? `${esc(labelOf(store.seat))} 上班` : '先選座位'}</button>`),
+  staff: () => page('坐哪一格', `<div class="cells seg">${BOSSES.map((b, i) => `<button data-boss="${i}" class="${i === (store.lv || 0) ? 'on' : ''}" aria-pressed="${i === (store.lv || 0)}"><b>${esc(called(b.n))}</b><small>${b.note}</small><span class="st">${stars((store.bosses[i] || {}).stars || 0)}</span></button>`).join('')}</div><div class="scroll">${chart((s) => ({ cls: s.id === store.seat ? 'on' : '' }))}</div><button class="go" data-act="work" ${store.seat ? '' : 'disabled'}>${store.seat ? `${esc(labelOf(store.seat))} 上班` : '先選座位'}</button>`),
   roster: () => page('名單', `<div class="scroll">${chart(() => ({}))}</div>${locked() ? `<div class="foot"><button class="go" data-act="pass">${icon('lock')}輸入密語</button></div>` : ''}`, `<button class="pill" data-act="paste">${icon('paste')}貼上</button><button class="pill" data-act="copy">${icon('copy')}複製</button>`),
 };
 const page = (t, body, extra = '') => `<section class="page"><div class="head"><button class="ic" data-act="back" aria-label="返回">${icon('back')}</button><h2>${t}</h2>${extra}</div><div class="body">${body}</div></section>`;
@@ -60,7 +60,7 @@ function startGame(mode, level, seat) {
   sim = new Sim({ mode, level, seat, favs: favs() }); Object.assign(inp, { sneak: false, shift: false, grab: false, hold: null, ctx: false, sx: 0, sy: 0 }); inp.keys.clear();
   view.begin(sim); hud.hidden = false; tipAt = 5; $('#lids').className = ''; buildPad(true); buildGoal(); lives(); hudT = {}; snd.unlock(); snd.music(true); snd.play('bell');
   const first = !store.seen[mode]; store.seen[mode] = 1; save();
-  toast(first ? (mode === 'boss' ? '從背後靠近，躡腳就不會被聽到' : '按住摸魚，老闆來了就放開') : `${sim.cfg.n}　${sim.cfg.note}`, first ? 4200 : 2200);
+  toast(called(first ? (mode === 'boss' ? '從背後靠近，躡腳就不會被聽到' : '按住摸魚，老闆來了就放開') : `${sim.cfg.n}　${sim.cfg.note}`), first ? 4200 : 2200);
 }
 function begin(mode, level, seat) { nav('pause'); nav('play'); startGame(mode, level, seat); }
 function stopGame() { game = null; paused = false; ended = 0; hud.hidden = true; snd.music(false); $('#vig').style.opacity = 0; $('#lids').className = ''; demo(); }
@@ -151,7 +151,7 @@ function onEvents() {
     if (e.t === 'slack') snd.play('slack');
     if (e.t === 'npc') { snd.play('catch', 1); toast(`${labelOf(e.id)}被抓了，趁現在`); }
     if (e.t === 'strike') { snd.play('strike'); buzz([80, 50, 120]); view.shake = 1.2; inp.hold = null; inp.ctx = false; lives(); seal('抓到了', e.why === 'away' ? '打分機找不到人' : `警告 ${e.n}／3`, view.w / 2, view.h * 0.42); }
-    if (e.t === 'call') { snd.play('ring'); toast('工作沒進度，老闆來找你了', 2600); }
+    if (e.t === 'call') { snd.play('ring'); toast(called('工作沒進度，老闆來找你了'), 2600); }
     if (e.t === 'lecture') toast('好險，有在位子上');
     if (e.t === 'sit') { inp.ctx = false; snd.play('hide'); }
     if (e.t === 'event') { const T = { tea: ['下午茶來了', '點心收走了'], dark: ['停電了', '電來了'] }[e.type]; toast(T[e.on ? 0 : 1], 2400); snd.play(e.type === 'dark' ? (e.on ? 'dark' : 'light') : 'tea'); }

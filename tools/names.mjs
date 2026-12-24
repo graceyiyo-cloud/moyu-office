@@ -11,5 +11,5 @@ if (existsSync(src)) {
     if (!had) { box = { n: ROUNDS, s: random(16) }; key = await toKey(pass, box); }
     writeFileSync(out, `// 由 tools/names.mjs 從 roster.local.js 產生，不要手改。內容已加密，要有密語才解得開。\nexport const LOCKED = ${JSON.stringify(await seal(key, box, list))};\n`);
   }
-  console.log(`名單 ${Object.keys(list).length} 位，已加密${had ? '' : '（新的密語，大家要重新輸入）'}`);
+  console.log(`名單 ${Object.keys(list).filter((k) => k !== 'boss').length} 位，已加密${had ? '' : '（新的密語，大家要重新輸入）'}`);
 }

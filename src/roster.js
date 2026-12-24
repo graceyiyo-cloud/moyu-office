@@ -31,7 +31,8 @@ export const setLocal = (o) => { local = table(o); };
 const given = (id) => ({ ...base[id], ...local[id] }); // 名單裡寫的，不含瀏覽器裡改的
 const mine = (id) => { const v = store.looks[id]; return typeof v === 'number' ? { h: v } : v || {}; }; // 舊版只存髮型編號
 export const nameOf = (id) => (id in store.names ? store.names[id] : given(id).n || '');
-export const labelOf = (id) => (id === 'boss' ? '老闆' : nameOf(id) || `分機 ${id}`);
+export const labelOf = (id) => (id === 'boss' ? given(id).n || '老闆' : nameOf(id) || `分機 ${id}`);
+export const called = (t) => t.replace('老闆', () => labelOf('boss')); // 畫面上的「老闆」換成名單裡的稱呼，分享出去的文字不換
 const plain = (id, m) => ({ m: false, ...hairDefault(id, m), g: false, f: favDefault(id) });
 export const lookOf = (id) => { const o = { ...given(id), ...mine(id) }; return { ...plain(id, o.m), ...o }; };
 // 換成男生或女生角色：髮型、髮色沒特別選過就跟著換
