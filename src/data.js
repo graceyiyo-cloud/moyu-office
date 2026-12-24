@@ -41,6 +41,9 @@ export const favDefault = (id) => SEAT_KINDS[2 * (((id / 100) | 0) + (id % 100))
 // 離開座位：roam 偷懶時改去泡咖啡或看風景的機率、out 同時最多幾人、print 隔幾秒有人去影印
 export const AWAY = { roam: 0.24, out: 2, print: [7, 13] };
 
+// 薪水：每個人的日薪、被抓一次扣多少
+export const PAY = { day: 1000, cut: 100 };
+
 // 台詞，最多 8 個字
 export const SAY = {
   phone: ['客戶傳來的', '我在看時間', '家裡有急事', '在回公司群組', '鬧鐘響了啦'],
@@ -55,6 +58,6 @@ export const SAY = {
   away: ['我去廁所', '去拿影印', '剛剛去開會'],
 };
 export const OOPS = ['冤枉啊', '我在上班耶', '我在趕報表', '這是正事'];
-export const YELL = ['在忙什麼', '很閒嗎', '我看到了', '收起來'];
+export const YELL = ['在忙什麼', '很閒嗎', '我看到了', '收起來', '扣你薪水'];
 // 看不到人時聽到的聲音
 export const HEAR = { phone: '叮咚', snack: '喀滋喀滋', shop: '嘿嘿', video: '噗哧', nap: '呼嚕呼嚕', chat: '嘻嘻', dessert: '好吃', coffee: '咕嚕咕嚕', gaze: '哈啊' };

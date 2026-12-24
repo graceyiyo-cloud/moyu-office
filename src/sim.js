@@ -1,6 +1,6 @@
 // 遊戲規則，不碰畫面。畫面每格呼叫 step(dt, input)，再讀 boss、staff、events。
 import { SEATS, SPOTS, PRINT, PATROL, seatById, clamp, wrap, dist, collide, sight, findPath, standPoint } from './layout.js';
-import { KINDS, SEAT_KINDS, DAYS, DAY_LEN, OVER_LEN, OVER_ADD, BOSSES, STAFF_LEN, WORK, FEEL, AWAY, SAY, OOPS, YELL, favDefault } from './data.js';
+import { KINDS, SEAT_KINDS, DAYS, DAY_LEN, OVER_LEN, OVER_ADD, BOSSES, STAFF_LEN, WORK, FEEL, PAY, AWAY, SAY, OOPS, YELL, favDefault } from './data.js';
 
 const D = Math.PI / 180, SIT_EYE = 1.2, STAND_EYE = 1.6, CROUCH = 0.92;
 const rngOf = (s) => () => { s |= 0; s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
@@ -67,6 +67,9 @@ export class Sim {
     if (this.mode === 'boss') { if (win && !this.cfg.over) stars = 1 + (this.caught >= this.cfg.goal + 3 ? 1 : 0) + (this.wrong === 0 ? 1 : 0); } else if (win) stars = 3 - this.strikes;
     this.over = { win, why, stars }; this.emit('end', this.over);
   }
+
+  // 當日薪水排名，高的在前，同薪水排同一名：[{ pay, ids }]
+  payroll() { const m = {}; for (const e of this.staff) (m[Math.max(0, PAY.day - PAY.cut * e.caught)] ||= []).push(e.id); return Object.entries(m).map(([pay, ids]) => ({ pay: +pay, ids: ids.sort() })).sort((a, b) => b.pay - a.pay); }
 
   stepEvent(dt) {
     const c = (this.cfg.events || [])[this.evI]; this.dark = false;
@@ -226,7 +229,7 @@ export class Sim {
       case 'spin': b.v = 0; turn(b, b.back, 9 * dt); b.timer -= dt; if (b.timer <= 0) b.st = 'go'; break;
       case 'look': b.v = 0; b.head = Math.sin(this.t * 2.6) * 1.1; b.timer -= dt; if (b.timer <= 0) this.nextPatrol(); break;
       case 'home': b.head = Math.sin(this.t * 1.7) * 0.4; if (this.follow(b, dt, c.walk)) { const s = seatById.boss; Object.assign(b, { x: s.sx, z: s.sz, yaw: s.yaw, st: 'sit', v: 0, timer: this.rand(...c.rest) }); } break;
-      case 'chase': { const e = b.prey; b.head = 0; if (e.state !== 'slack' && e.state !== 'hide') { b.st = 'look'; b.timer = 1; break; } const end = this.follow(b, dt, 2.35); if (dist(b, e) < 1.35 || end) { b.v = 0; if (dist(b, e) < 2) { b.yaw = Math.atan2(e.x - b.x, e.z - b.z); this.emit('npc', { id: e.id, kind: e.kind }); this.talk(b, YELL, 1.5); this.talk(e, SAY[e.kind], 1.9, 1.3); this.scold(e, 3.4, 20); b.st = 'scold'; b.timer = 3.4; b.act = 3.4; } else { b.st = 'look'; b.timer = 1; } } break; }
+      case 'chase': { const e = b.prey; b.head = 0; if (e.state !== 'slack' && e.state !== 'hide') { b.st = 'look'; b.timer = 1; break; } const end = this.follow(b, dt, 2.35); if (dist(b, e) < 1.35 || end) { b.v = 0; if (dist(b, e) < 2) { b.yaw = Math.atan2(e.x - b.x, e.z - b.z); e.caught++; this.emit('npc', { id: e.id, kind: e.kind }); this.talk(b, YELL, 1.5); this.talk(e, SAY[e.kind], 1.9, 1.3); this.scold(e, 3.4, 20); b.st = 'scold'; b.timer = 3.4; b.act = 3.4; } else { b.st = 'look'; b.timer = 1; } } break; }
       case 'scold': b.v = 0; b.timer -= dt; turn(b, Math.atan2(b.prey.x - b.x, b.prey.z - b.z), 8 * dt); if (b.timer <= 0) { b.st = 'look'; b.timer = 0.6; } break;
       case 'stare': b.v = 0; b.head = 0; turn(b, Math.atan2(me.x - b.x, me.z - b.z), 6 * dt); b.timer -= dt; if (b.timer <= 0 && this.sus < 0.4 && !this.rise) this.nextPatrol(); break; // 還在他面前摸就不走
       case 'call': b.head = 0; if (this.follow(b, dt, 2.3)) { b.yaw = Math.atan2(me.seat.sx - b.x, me.seat.sz - b.z); if (me.sit && me.state === 'work') { this.work = Math.max(this.work, 38); this.emit('lecture'); b.st = 'lecture'; b.timer = 2.6; b.act = 2.6; } else this.strike(me.sit ? '' : 'away'); } break;
@@ -235,7 +238,7 @@ export class Sim {
     }
   }
   strike(why) {
-    const b = this.boss, me = this.me; this.talk(b, YELL, 1.6); this.talk(me, SAY[why === 'away' ? 'away' : me.kind] || SAY.away, 2, 0.7); this.strikes++; this.sus = 0; this.lock = 2.4; me.state = 'scold'; me.kind = null; b.st = 'caught'; b.timer = 2.4; b.act = 2.4; b.v = 0; this.work = Math.max(this.work, 40); this.call = false; this.sinceVisit = -6;
+    const b = this.boss, me = this.me; this.talk(b, YELL, 1.6); this.talk(me, SAY[why === 'away' ? 'away' : me.kind] || SAY.away, 2, 0.7); this.strikes++; me.caught++; this.sus = 0; this.lock = 2.4; me.state = 'scold'; me.kind = null; b.st = 'caught'; b.timer = 2.4; b.act = 2.4; b.v = 0; this.work = Math.max(this.work, 40); this.call = false; this.sinceVisit = -6;
     this.log.push({ id: me.id, t: this.t }); this.emit('strike', { why, n: this.strikes }); if (this.strikes >= 3) this.finish(false, 'strikes');
   }
 

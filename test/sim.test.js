@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { Sim } from '../src/sim.js';
 import { BossBot, StaffBot } from '../src/bot.js';
 import { HumanBoss, HUMANS, HumanStaff, WORKERS } from './human.js';
-import { DAYS, BOSSES, KINDS, SEAT_KINDS, SAY, OOPS, YELL, HEAR } from '../src/data.js';
+import { DAYS, BOSSES, KINDS, SEAT_KINDS, SAY, OOPS, YELL, HEAR, PAY } from '../src/data.js';
 import { SEATS, dist } from '../src/layout.js';
 const part = process.argv[2], dt = 1 / 24, N = 14;
 const avg = (a) => a.reduce((x, y) => x + y, 0) / a.length, pct = (a) => `${Math.round(avg(a) * 100)}%`;
@@ -34,7 +34,11 @@ if (part === 'rules') {
   for (const level of [0, 1, 2]) { const w = seats.filter((id, i) => { const x = new Sim({ mode: 'staff', level, seat: id, seed: i * 131 + 7 }); Object.assign(x.me, { sit: false, x: 5.2, z: 5.8 }); return run(x, () => ({ ctx: true })).over.win; }).length; ok(w <= seats.length * 0.4, `${BOSSES[level].n}：站在咖啡機前不走也會贏（${w} 場）`); }
   let n = 0; s = run(new Sim({ mode: 'boss', level: 0, seed: 4 }), () => ({ mx: Math.sin(++n / 60), mz: Math.cos(n / 47), grab: n % 20 === 0 })); ok(s.over.why === 'hearts', '亂抓沒有懲罰');
   s = new Sim({ mode: 'staff', level: 0, seat: '111', seed: 9 }); for (let i = 0; i < 8; i++) s.step(dt, { mz: -1 }); ok(!s.me.sit, '推搖桿沒有起身'); s.step(dt, {}); s.step(dt, { ctx: true }); ok(s.me.sit && s.me.state === 'work', '按坐下沒有坐回去');
-  console.log('規則：空玩、認真上班、不理老闆一直按、站在咖啡機前不走、亂抓、起身坐下，已檢查');
+  const pay = (x, total, t) => { const p = x.payroll(), all = p.flatMap((r) => r.ids); ok(all.length === seats.length && seats.every((id) => all.includes(id)), `${t}：薪水排名漏人或重複`); ok(p.every((r, i) => r.pay >= 0 && (!i || r.pay < p[i - 1].pay)), `${t}：薪水沒有由高到低`); ok(p.reduce((n, r) => n + (PAY.day - r.pay) / PAY.cut * r.ids.length, 0) === total, `${t}：扣薪和被抓次數對不上`); return p; };
+  for (const level of [0, 4, 5]) { const x = new Sim({ mode: 'boss', level, seed: level + 3 }), b = new BossBot(x, 0.9); run(x, () => b.input(dt)); ok(x.caught > 0, `${DAYS[level].n}：一個都沒抓到，薪水沒測到`); pay(x, x.caught, DAYS[level].n); }
+  for (const level of [0, 1, 2]) { let c = 0; const x = new Sim({ mode: 'staff', level, seat: '305', seed: level + 5 }), add = () => { c += x.events.filter((e) => e.t === 'npc').length; }; run(x, () => { add(); return { hold: 'snack' }; }); add(); ok(x.strikes > 0, `${BOSSES[level].n}：玩家沒被抓到，薪水沒測到`); ok(pay(x, c + x.strikes, BOSSES[level].n).find((r) => r.ids.includes('305')).pay === PAY.day - PAY.cut * x.strikes, `${BOSSES[level].n}：玩家的薪水不對`); }
+  s = new Sim({ mode: 'boss', level: 0, seed: 6 }); s.byId['305'].caught = 12; ok(s.payroll().at(-1).pay === 0 && s.payroll().at(-1).ids.join() === '305', '被抓超過 10 次薪水變成負的');
+  console.log('規則：空玩、認真上班、不理老闆一直按、站在咖啡機前不走、亂抓、起身坐下、薪水排名，已檢查');
 }
 if (part === 'trips') { // 離開座位的人：會不會卡住、擠在同一點，去影印的人算不算在工作
   let trips = 0, prints = 0, far = 0;

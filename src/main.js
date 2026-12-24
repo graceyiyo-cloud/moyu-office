@@ -2,7 +2,7 @@ import { Sim } from './sim.js';
 import { BossBot } from './bot.js';
 import { View } from './view.js';
 import { SEATS, CHART, clamp, wrap, dist } from './layout.js';
-import { KINDS, SEAT_KINDS, DAYS, BOSSES, HEAR, FEEL } from './data.js';
+import { KINDS, SEAT_KINDS, DAYS, BOSSES, HEAR, FEEL, PAY } from './data.js';
 import { HAIR_N, HAIR_NAMES, HAIRC, HAIRC_NAMES } from './people.js';
 import { store, save, STAFF, FAV_NAMES, nameOf, labelOf, called, lookOf, recast, favs, setPerson, setLocal, locked, unlock, unlockSaved, exportText, importText } from './roster.js';
 import { icon } from './icons.js';
@@ -25,6 +25,8 @@ const face = (id) => `<canvas class="face" data-face="${id}" width="220" height=
 // 大頭照正在做的事；睡覺沒有桌子可以趴，改成站著閉眼
 const acting = (kind) => (kind === 'nap' ? { o: { pose: 'stand', face: 'sleep' } } : { e: { state: 'slack', kind } });
 function rank() { const t = STAFF.map((s) => [s.id, store.tally[s.id] || 0]).filter((x) => x[1]).sort((a, b) => b[1] - a[1]).slice(0, 3); return t.length < 3 ? '' : `<div class="rank"><h3>${icon('crown')}摸魚榜</h3><div>${t.map(([id, n]) => `<div>${face(id)}<b>${esc(labelOf(id))}</b><small>被抓 ${n} 次</small></div>`).join('')}</div></div>`; }
+// 今日薪水排名：同薪水排同一名，自己的名字有底色
+const payroll = () => `<section class="pay"><h3>${icon('cash')}今日薪水排名</h3><ol>${sim.payroll().map(({ pay, ids }, i) => `<li${pay < PAY.day ? ' class="cut"' : ''}><div><small>第 ${i + 1} 名</small><b>${pay} 元</b></div><span>${ids.map((id) => `<i class="${nameOf(id) ? '' : 'no'}${id === sim.me.id ? ' me' : ''}">${esc(nameOf(id) || id)}</i>`).join('')}</span></li>`).join('')}</ol></section>`;
 const stars = (n) => [0, 1, 2].map((i) => icon('star').replace('<svg', `<svg class="${i < n ? 'on' : ''}"`)).join('');
 
 // ── 選單 ──
@@ -71,15 +73,15 @@ function finish() {
   if (b) {
     const r = store.days[game.level] ||= {}, rec = c.over && sim.caught > (r.best || 0), by = {}; let king = null; r.best = Math.max(r.best || 0, sim.caught); r.stars = Math.max(r.stars || 0, o.stars);
     for (const l of sim.log) { by[l.id] = (by[l.id] || 0) + 1; store.tally[l.id] = (store.tally[l.id] || 0) + 1; if (!king || by[l.id] > by[king]) king = l.id; if (l.id === king) pose = acting(l.kind); } save();
-    h = `<h2>${o.why === 'hearts' ? '冤枉太多人了' : c.over ? (rec ? '新紀錄' : '下班') : o.win ? '準時下班' : '沒抓夠'}</h2>${c.over ? '' : `<div class="stars">${stars(o.stars)}</div>`}<div class="nums"><div><b>${sim.caught}</b>抓到</div><div><b>${sim.wrong}</b>冤枉</div><div><b>${sim.score}</b>分數</div></div>${king && by[king] > 1 ? `<div class="king">${face(king)}<div><small>今日摸魚王</small><b>${esc(labelOf(king))}</b></div><em>${by[king]} 次</em></div>` : ''}${chart((s) => ({ html: by[s.id] ? `<em>${by[s.id] > 1 ? by[s.id] : '抓'}</em>` : '' }), 'div')}`;
+    h = `<h2>${o.why === 'hearts' ? '冤枉太多人了' : c.over ? (rec ? '新紀錄' : '下班') : o.win ? '準時下班' : '沒抓夠'}</h2>${c.over ? '' : `<div class="stars">${stars(o.stars)}</div>`}<div class="nums"><div><b>${sim.caught}</b>抓到</div><div><b>${sim.wrong}</b>冤枉</div><div><b>${sim.score}</b>分數</div></div>${payroll()}${king && by[king] > 1 ? `<div class="king">${face(king)}<div><small>今日摸魚王</small><b>${esc(labelOf(king))}</b></div><em>${by[king]} 次</em></div>` : ''}${chart((s) => ({ html: by[s.id] ? `<em>${by[s.id] > 1 ? by[s.id] : '抓'}</em>` : '' }), 'div')}`;
   } else {
     const r = store.bosses[game.level] ||= {}; r.stars = Math.max(r.stars || 0, o.stars); save(); const top = Object.entries(sim.funBy).sort((x, y) => y[1] - x[1]).slice(0, 4);
     pose = o.win ? { o: { pose: 'cheer', face: 'fun' } } : o.why === 'strikes' ? { e: { state: 'scold' } } : { e: { sweat: 1 } };
-    h = `${face(sim.me.id)}<h2>${o.win ? '摸魚成功' : o.why === 'strikes' ? '被請去會議室' : '今天太認真了'}</h2><div class="stars">${stars(o.stars)}</div>${top.length ? `<div class="list">${top.map(([k, v]) => `<div>${icon(k)}${KINDS[k].n}<b>${Math.round(v)}</b></div>`).join('')}</div>` : ''}`;
+    h = `${face(sim.me.id)}<h2>${o.win ? '摸魚成功' : o.why === 'strikes' ? '被請去會議室' : '今天太認真了'}</h2><div class="stars">${stars(o.stars)}</div>${payroll()}${top.length ? `<div class="list">${top.map(([k, v]) => `<div>${icon(k)}${KINDS[k].n}<b>${Math.round(v)}</b></div>`).join('')}</div>` : ''}`;
   }
   const nx = b && o.win && !c.over && game.level < DAYS.length - 1; snd.play(o.win ? 'win' : 'lose'); history.replaceState({ s: 'result' }, '', '#result');
   openSheet(`<button class="ic share" data-act="share" aria-label="分享">${icon('share')}</button>${h}<div class="btns h">${nx ? `<button class="go full" data-act="next">${DAYS[game.level + 1].n}</button>` : ''}<button class="go ${nx ? 'alt' : ''}" data-act="again">${icon('again')}再一次</button><button class="go alt" data-act="quit">${icon('home')}離開</button></div>`, b);
-  $('.card', sheet).classList.toggle('mine', !!$('.list', sheet)); view.setFaces($$('[data-face]', sheet).map((cv) => ({ cv, id: cv.dataset.face, ...pose })));
+  $('.card', sheet).classList.toggle('mine', !b); view.setFaces($$('[data-face]', sheet).map((cv) => ({ cv, id: cv.dataset.face, ...pose })));
 }
 async function share() {
   const url = location.protocol === 'https:' ? location.origin + location.pathname : 'https://graceyiyo-cloud.github.io/moyu-office/', c = sim.cfg;
@@ -120,7 +122,7 @@ function buildPad(force) {
   pad.innerHTML = k === 'boss' ? `<button class="act" data-k="sneak" aria-pressed="false">${icon('foot')}躡腳<kbd>Shift</kbd></button><button class="act big idle" data-k="grab">${icon('grab')}抓<kbd>空白鍵</kbd></button>` : k === 'sit' ? `<div class="acts">${SEAT_KINDS.map((s, i) => `<button class="act" data-hold="${s}">${icon(s)}${{ phone: '手機', snack: '零食', shop: '網拍', video: '影片', nap: '睡覺' }[s]}<u><s></s></u><kbd>${i + 1}</kbd></button>`).join('')}</div>` : `<button class="act big ctx" data-k="ctx" disabled></button>`; hudT.ctx = null;
 }
 const setA = (k, v, f) => { if (hudT[k] !== v) { hudT[k] = v; f(v); } };
-function seal(txt, sub, x, y) { const e = document.createElement('div'); e.className = 'seal'; e.style.transform = `translate(${x}px,${y}px)`; e.innerHTML = `<b>${txt}</b>${sub ? `<i>${sub}</i>` : ''}`; document.body.append(e); setTimeout(() => e.remove(), 960); }
+function seal(txt, sub, x, y) { const e = document.createElement('div'); e.className = 'seal'; e.style.transform = `translate(${x}px,${y}px)`; e.innerHTML = `<b>${txt}</b><i>${sub}</i><i>薪水 −${PAY.cut}</i>`; document.body.append(e); setTimeout(() => e.remove(), 960); }
 function drawHud(mx, mz) {
   const el = sim.len, day = 1 - sim.left / Math.max(el, sim.left), m = Math.floor((9 + day * 9) * 12) * 5;
   setA('t', sim.cfg.over ? Math.ceil(sim.left) : m, (v) => { $('#clock b').textContent = sim.cfg.over ? `${v} 秒` : `${String((v / 60) | 0).padStart(2, '0')}:${String(v % 60).padStart(2, '0')}`; }); setA('d', Math.round(day * 200), (v) => { $('#clock s').style.transform = `scaleX(${v / 200})`; }); setA('late', sim.left < 12, (v) => $('#clock').classList.toggle('late', v));
