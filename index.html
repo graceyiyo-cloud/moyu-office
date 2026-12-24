@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#eadfcb">
+<title>摸魚辦公室</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Huninn&family=LXGW+WenKai+TC:wght@400;700&display=swap" media="print" onload="this.media='all'">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="c" aria-label="辦公室的 3D 畫面"></canvas>
+<div id="tags" aria-hidden="true"></div>
+<div id="vig"></div>
+<div id="lids"><i></i><i></i></div>
+<div id="hud" hidden>
+  <div id="top">
+    <div id="clock"><b></b><i><s></s></i></div>
+    <div id="lives" aria-label="剩餘機會"></div>
+    <div id="tools"><button id="bView" class="ic" aria-label="切換視角"></button><button id="bPause" class="ic" aria-label="暫停"></button></div>
+  </div>
+  <div id="goal"></div>
+  <div id="eye" hidden></div>
+  <div id="toast" role="status"></div>
+  <div id="warn" hidden></div>
+  <div id="stick"><i></i></div>
+  <div id="pad"></div>
+</div>
+<main id="screen"></main>
+<div id="sheet" hidden></div>
+<script src="app.js" defer></script>
+</body>
+</html>
