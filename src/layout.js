@@ -1,4 +1,5 @@
-// 辦公室平面：依座位圖配置。單位公尺，x 向東、z 向南，窗戶在北側。
+// 辦公室平面：依座位圖配置。單位公尺，x 向東、z 向南。
+// 北牆：茶水櫃（111 後面）、一整排文件櫃（301～603 後面）；西牆：文件櫃、大門（112 左邊）、文件櫃（101 後面）；南牆整面窗；東牆南段落地窗（802 左邊）。
 // yaw 為面向角度，前方 = (sin yaw, cos yaw)：0 面南、PI 面北、PI/2 面東。
 export const ROOM = { x0: -11.4, x1: 9.4, z0: -6.1, z1: 6.8, h: 3 };
 export const DESK_W = 1.5, DESK_D = 0.75, SEAT_OFF = 0.45, DIV_H = 1.12, CAB_H = 1.08;
@@ -49,31 +50,38 @@ export const DIVIDERS = [
 ];
 export const CABINETS = [R(-9.2, -5, -0.28, 0.28, CAB_H, 'cab'), R(-1.7, 3.2, -0.28, 0.28, CAB_H, 'cab')];
 export const PILLAR = R(-3.725, -3.025, -0.35, 0.35, 3, 'pillar');
-export const PANTRY = R(4, 8.5, 6.2, 6.8, 0.92, 'pantry');
-export const FRIDGE = R(8.6, 9.4, 6.1, 6.8, 1.75, 'fridge');
+export const PANTRY = R(-9.35, -6.4, -6.1, -5.5, 0.92, 'pantry');
+export const FRIDGE = R(-10.2, -9.4, -6.1, -5.4, 1.75, 'fridge');
+// 靠牆的文件櫃，face 是櫃門朝向、n 是幾個並排。人物身高約 1.43
+export const LOCKERS = [
+  { ...R(-2.65, 3.4, -6.1, -5.65, 1.5, 'locker'), face: S, n: 6 },
+  { ...R(-11.4, -10.95, -4.15, -2.25, 1.75, 'locker'), face: E, n: 2 },
+  { ...R(-11.4, -10.95, 2.25, 4.15, 1.5, 'locker'), face: E, n: 2 },
+];
 export const PRINTER = R(8.55, 9.4, -6.1, -5.4, 1.05, 'printer');
 export const SOFA = R(4.9, 7.3, -6.1, -5.3, 0.75, 'sofa');
-export const SHELF = R(-11.4, -11.02, -2.2, 2.2, 1.95, 'shelf');
-export const PLANTS = [R(-11.3, -10.8, -6, -5.5, 0.9, 'plant'), R(3.3, 3.75, 6.3, 6.75, 0.9, 'plant'), R(7.65, 8.1, -5.95, -5.5, 0.9, 'plant')];
-export const DOOR = { x: -10.2, z: ROOM.z1, w: 1.5 };
+export const SHELF = R(9.02, 9.4, -2.1, 1.2, 1.95, 'shelf');
+export const PLANTS = [R(-11.3, -10.8, -6, -5.5, 0.9, 'plant'), R(-11.3, -10.85, 0.1, 0.55, 0.9, 'plant'), R(8.85, 9.3, 6.25, 6.7, 0.9, 'plant'), R(7.65, 8.1, -5.95, -5.5, 0.9, 'plant')];
+export const DOOR = { z: -1.2, w: 1.7, h: 2.15 }; // 西牆
+export const VIEW = { z0: 1.9, z1: 6.1 }; // 東牆的落地窗
 
-export const SOLIDS = [...DESKS, ...CABINETS, PILLAR, PANTRY, FRIDGE, PRINTER, SOFA, SHELF, ...PLANTS];
-const SIGHT = [...DESKS, ...DIVIDERS, ...CABINETS, PILLAR, PANTRY, FRIDGE, PRINTER, SHELF];
+export const SOLIDS = [...DESKS, ...CABINETS, PILLAR, PANTRY, FRIDGE, ...LOCKERS, PRINTER, SOFA, SHELF, ...PLANTS];
+const SIGHT = [...DESKS, ...DIVIDERS, ...CABINETS, PILLAR, PANTRY, FRIDGE, ...LOCKERS, PRINTER, SHELF];
 
 // 偷懶地點（站著的）
 export const SPOTS = [
   { kind: 'dessert', x: 1.1, z: 0.72, yaw: N }, { kind: 'dessert', x: 1.9, z: 0.72, yaw: N }, { kind: 'dessert', x: 2.6, z: 0.72, yaw: N },
   { kind: 'dessert', x: 1.1, z: -0.72, yaw: S }, { kind: 'dessert', x: 1.9, z: -0.72, yaw: S }, { kind: 'dessert', x: 2.6, z: -0.72, yaw: S },
-  { kind: 'coffee', x: 5.2, z: 5.8, yaw: S }, { kind: 'coffee', x: 6.6, z: 5.8, yaw: S },
-  { kind: 'gaze', x: -3.4, z: -5.65, yaw: N }, { kind: 'gaze', x: -9.6, z: -5.65, yaw: N }, { kind: 'gaze', x: 4.1, z: -5.65, yaw: N },
+  { kind: 'coffee', x: -7.125, z: -5.15, yaw: N }, { kind: 'coffee', x: -8.6, z: -5.15, yaw: N }, // 站在兩張椅子中間，才不會和「坐下」搶按鈕
+  { kind: 'gaze', x: 8.95, z: 4, yaw: E }, { kind: 'gaze', x: 8.95, z: 5.2, yaw: E }, { kind: 'gaze', x: -10.6, z: 6.35, yaw: S }, // 對著玻璃，不要正對窗框
 ];
 // 影印：走過去的人是在做正事，抓了算冤枉
 export const PRINT = { kind: 'print', x: 8.95, z: -4.95, yaw: N };
 // 老闆巡邏點
 export const PATROL = [
-  [-7.4, -5.35], [-4.2, -5.35], [-0.6, -5.35], [2.6, -5.35], [6, -4.3], [8.7, -3.2], [8.7, 0.6], [7.4, 3.6], [4.2, 0.4], [4.2, -3.2], [4.2, 3.4],
+  [-7.9, -5.1], [-4.2, -5.3], [-0.6, -5.15], [2.6, -5.15], [6, -4.3], [8.5, -3.2], [8.5, 0.6], [7.8, 4.2], [4.2, 0.4], [4.2, -3.2], [4.2, 3.4],
   [-7.4, -1], [-3.4, -1.4], [0.4, -1], [2.8, -1], [-7.4, 1], [-3.4, 1.4], [0.4, 1], [2.8, 1],
-  [-7.4, 5.5], [-3.4, 5.5], [0.4, 5.5], [3, 5.5], [-10.5, 3.4], [-10.6, -3.6], [-3.4, -3.2], [-3.4, 3.2], [-10.2, 0],
+  [-7.4, 5.5], [-3.4, 5.5], [0.4, 5.5], [3, 5.5], [-10.5, 3.4], [-10.5, -3.6], [-3.4, -3.2], [-3.4, 3.2], [-10.2, 0],
 ].map(([x, z]) => ({ x, z }));
 
 const CHAIR_R = 0.3;
@@ -128,8 +136,9 @@ const free = new Uint8Array(GW * GH);
 const cx = (i) => ROOM.x0 + (i + 0.5) * G, cz = (j) => ROOM.z0 + (j + 0.5) * G;
 const open = (x, z, r = 0.27) => {
   if (x < ROOM.x0 + r || x > ROOM.x1 - r || z < ROOM.z0 + r || z > ROOM.z1 - r) return false;
-  for (const b of SOLIDS) if (Math.hypot(x - clamp(x, b.x0, b.x1), z - clamp(z, b.z0, b.z1)) < r) return false;
-  for (const s of SEATS) if (Math.hypot(x - s.sx, z - s.sz) < r + CHAIR_R) return false;
+  const rr = r * r, cr = (r + CHAIR_R) ** 2; // 尋路很常呼叫，用平方比較省時間
+  for (const b of SOLIDS) { const dx = x - clamp(x, b.x0, b.x1), dz = z - clamp(z, b.z0, b.z1); if (dx * dx + dz * dz < rr) return false; }
+  for (const s of SEATS) { const dx = x - s.sx, dz = z - s.sz; if (dx * dx + dz * dz < cr) return false; }
   return true;
 };
 for (let j = 0; j < GH; j++) for (let i = 0; i < GW; i++) free[j * GW + i] = open(cx(i), cz(j)) ? 1 : 0;
