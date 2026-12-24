@@ -106,7 +106,7 @@ button.seat:hover{background:#fdf0e2}.seat.on{background:#f3d3bf}.seat.none{back
 .hair{display:flex;align-items:center;gap:10px;width:100%;justify-content:center}.hair span{min-width:5em;text-align:center;font-size:18px}.hair .ic{background:var(--oat)}.hair .flip svg{transform:scaleX(-1)}
 
 @media (max-width:640px) and (orientation:portrait){
- .home{padding:0 calc(20px + var(--sr)) calc(28px + var(--sb)) calc(20px + var(--sl));align-items:stretch}.home h1{font-size:19.5vw;text-align:center}.two{width:100%}.home .row{justify-content:center}
+ .home{padding:0 calc(20px + var(--sr)) calc(28px + var(--sb)) calc(20px + var(--sl));align-items:stretch}.home h1{font-size:16.8vw;text-align:center;white-space:nowrap}.two{width:100%}.home .row{justify-content:center}
  .days{grid-template-columns:1fr 1fr 1fr}.days button{min-height:138px}.days button+button{border-left-width:0}.days button:not(:nth-child(3n+1)){border-left-width:1.5px}.days button:nth-child(n+4){border-top-width:1.5px}
  .stamps i{width:28px}#pad.staff{left:calc(12px + var(--sl));right:calc(12px + var(--sr));justify-content:center}#pad.staff .acts{width:100%;justify-content:space-between;gap:6px}#pad.staff .act:not(.big){flex:1;width:auto;height:70px}
  .sit #stick{bottom:calc(116px + var(--sb))}#pad.staff.up{left:auto}
