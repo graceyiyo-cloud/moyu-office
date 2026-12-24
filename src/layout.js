@@ -1,5 +1,7 @@
 // 辦公室平面：依座位圖配置。單位公尺，x 向東、z 向南。
-// 北牆：茶水櫃（111 後面）、一整排文件櫃（301～603 後面）；西牆：文件櫃、大門（112 左邊）、文件櫃（101 後面）；南牆整面窗；東牆南段落地窗（802 左邊）。
+// 北牆由西到東：垃圾桶兩個、飲水機、茶水櫃（111 後面）、電器櫃和冰箱（116 後面）、文件櫃（301～603 後面）、比人高的文件櫃（102 後面）。
+// 西牆：文件櫃、大門（112 左邊）、文件櫃（101 後面）；南牆整面窗；603 和 102 中間一排矮櫃。
+// 東南角是陽台，和室內隔著 L 形落地窗（802 旁邊那面有拉門，開著可以走出去）。
 // yaw 為面向角度，前方 = (sin yaw, cos yaw)：0 面南、PI 面北、PI/2 面東。
 export const ROOM = { x0: -11.4, x1: 9.4, z0: -6.1, z1: 6.8, h: 3 };
 export const DESK_W = 1.5, DESK_D = 0.75, SEAT_OFF = 0.45, DIV_H = 1.12, CAB_H = 1.08;
@@ -28,58 +30,63 @@ row(['503', '203', '202'], LX, ZL - DESK_D / 2, S, 'C', 82, 91.6, 185, 61.5);
 row(['501', '502', '201'], LX, ZL + DESK_D / 2, N, 'C', 82, 91.6, 246.5, 61.5);
 row(['808', '807', '809', '802'], MX, ZL - DESK_D / 2, S, 'D', 366, 84.2, 185, 61.5);
 row(['806', '801', '803', '805'], MX, ZL + DESK_D / 2, N, 'D', 366, 84.2, 246.5, 61.5);
-seat('102', 6.35, -1.525, S, 'E', [713, 24, 118, 61]);
-seat('105', 5.975, -0.4, E, 'E', [713, 85, 59, 115], { tall: true });
-seat('103', 6.725, -0.4, W, 'E', [772, 85, 59, 115], { tall: true });
-seat('107', 5.975, 1.1, E, 'E', [713, 200, 59, 114], { tall: true });
-seat('106', 6.725, 1.1, W, 'E', [772, 200, 59, 114], { tall: true });
+seat('102', 6.6, -3.575, S, 'E', [713, 24, 118, 61]);
+seat('105', 6.225, -2.45, E, 'E', [713, 85, 59, 115], { tall: true });
+seat('103', 6.975, -2.45, W, 'E', [772, 85, 59, 115], { tall: true });
+seat('107', 6.225, -0.95, E, 'E', [713, 200, 59, 114], { tall: true });
+seat('106', 6.975, -0.95, W, 'E', [772, 200, 59, 114], { tall: true });
 export const seatById = Object.fromEntries(SEATS.map((s) => [s.id, s]));
 
 const R = (x0, x1, z0, z1, h, name) => ({ x0, x1, z0, z1, h, name });
 export const DESKS = [
   R(-9.375, -4.125, ZU - 0.75, ZU + 0.75, 0.74, 'desk'), R(-2.625, 3.375, ZU - 0.75, ZU + 0.75, 0.74, 'desk'),
   R(-9.375, -4.125, ZL - 0.75, ZL + 0.75, 0.74, 'desk'), R(-2.625, 3.375, ZL - 0.75, ZL + 0.75, 0.74, 'desk'),
-  R(5.6, 7.1, -1.9, 1.85, 0.74, 'desk'),
+  R(5.85, 7.35, -3.95, -0.2, 0.74, 'desk'),
 ];
 const T = 0.02;
 export const DIVIDERS = [
   R(-8.625, -4.125, ZU - T, ZU + T, DIV_H), R(-2.625, 3.375, ZU - T, ZU + T, DIV_H),
   R(-8.625, -4.125, ZL - T, ZL + T, DIV_H), R(-2.625, 3.375, ZL - T, ZL + T, DIV_H),
   R(-8.625 - T, -8.625 + T, ZU - 0.75, ZU + 0.75, DIV_H), R(-8.625 - T, -8.625 + T, ZL - 0.75, ZL + 0.75, DIV_H),
-  R(6.35 - T, 6.35 + T, -1.15, 1.85, DIV_H), R(5.6, 7.1, -1.15 - T, -1.15 + T, DIV_H),
+  R(6.6 - T, 6.6 + T, -3.2, -0.2, DIV_H), R(5.85, 7.35, -3.2 - T, -3.2 + T, DIV_H),
 ];
-export const CABINETS = [R(-9.2, -5, -0.28, 0.28, CAB_H, 'cab'), R(-1.7, 3.2, -0.28, 0.28, CAB_H, 'cab')];
+export const CABINETS = [R(-9.2, -5, -0.28, 0.28, CAB_H, 'cab'), R(-1.7, 3.2, -0.28, 0.28, CAB_H, 'cab'), R(3.6, 4.16, -6.1, -1, CAB_H, 'cab')]; // 最後一排直放，隔開 603 和 102
 export const PILLAR = R(-3.725, -3.025, -0.35, 0.35, 3, 'pillar');
-export const PANTRY = R(-9.35, -6.4, -6.1, -5.5, 0.92, 'pantry');
-export const FRIDGE = R(-10.2, -9.4, -6.1, -5.4, 1.75, 'fridge');
+export const BINS = [R(-10.05, -9.67, -6.05, -5.72, 0.62, 'bin'), R(-9.6, -9.22, -6.05, -5.72, 0.62, 'bin')];
+export const COOLER = R(-9.12, -8.74, -6.1, -5.74, 1.25, 'cooler');
+export const PANTRY = R(-8.65, -5.7, -6.1, -5.5, 0.92, 'pantry');
+export const APPLIANCE = R(-5.64, -4.8, -6.1, -5.6, 1.6, 'appliance');
+export const FRIDGE = R(-4.76, -3.96, -6.1, -5.48, 1.75, 'fridge');
 // 靠牆的文件櫃，face 是櫃門朝向、n 是幾個並排。人物身高約 1.43
 export const LOCKERS = [
   { ...R(-2.65, 3.4, -6.1, -5.65, 1.5, 'locker'), face: S, n: 6 },
   { ...R(-11.4, -10.95, -4.15, -2.25, 1.75, 'locker'), face: E, n: 2 },
   { ...R(-11.4, -10.95, 2.25, 4.15, 1.5, 'locker'), face: E, n: 2 },
+  { ...R(4.2, 8, -6.1, -5.65, 1.75, 'locker'), face: S, n: 4 },
 ];
 export const PRINTER = R(8.55, 9.4, -6.1, -5.4, 1.05, 'printer');
-export const SOFA = R(4.9, 7.3, -6.1, -5.3, 0.75, 'sofa');
 export const SHELF = R(9.02, 9.4, -2.1, 1.2, 1.95, 'shelf');
-export const PLANTS = [R(-11.3, -10.8, -6, -5.5, 0.9, 'plant'), R(-11.3, -10.85, 0.1, 0.55, 0.9, 'plant'), R(8.85, 9.3, 6.25, 6.7, 0.9, 'plant'), R(7.65, 8.1, -5.95, -5.5, 0.9, 'plant')];
+export const PLANTS = [R(-11.3, -10.8, -6, -5.5, 0.9, 'plant'), R(-11.3, -10.85, 0.1, 0.55, 0.9, 'plant'), R(8.05, 8.5, -5.95, -5.5, 0.9, 'plant'), R(8.85, 9.3, 6.25, 6.7, 0.9, 'plant'), R(8.85, 9.3, 1.85, 2.3, 0.9, 'plant'), R(4.45, 4.9, 6.25, 6.7, 0.9, 'plant')]; // 後三盆在陽台
 export const DOOR = { z: -1.2, w: 1.7, h: 2.15 }; // 西牆
-export const VIEW = { z0: 1.9, z1: 6.1 }; // 東牆的落地窗
+// 陽台：x0、z0 是兩面落地窗的位置，外側到 ROOM 的東南角；gate 是拉門開口（z 範圍）
+export const BALC = { x0: 4.3, z0: 1.7, gate: [2.05, 3.15] };
+export const PANES = { w: R(BALC.x0 - 0.06, BALC.x0 + 0.06, BALC.z0, ROOM.z1, ROOM.h), n: R(BALC.x0, ROOM.x1, BALC.z0 - 0.06, BALC.z0 + 0.06, ROOM.h) };
 
-export const SOLIDS = [...DESKS, ...CABINETS, PILLAR, PANTRY, FRIDGE, ...LOCKERS, PRINTER, SOFA, SHELF, ...PLANTS];
-const SIGHT = [...DESKS, ...DIVIDERS, ...CABINETS, PILLAR, PANTRY, FRIDGE, ...LOCKERS, PRINTER, SHELF];
+export const SOLIDS = [...DESKS, ...CABINETS, PILLAR, ...BINS, COOLER, PANTRY, APPLIANCE, FRIDGE, ...LOCKERS, PRINTER, SHELF, ...PLANTS, PANES.n, { ...PANES.w, z1: BALC.gate[0] }, { ...PANES.w, z0: BALC.gate[1] }];
+const SIGHT = [...DESKS, ...DIVIDERS, ...CABINETS, PILLAR, COOLER, PANTRY, APPLIANCE, FRIDGE, ...LOCKERS, PRINTER, SHELF]; // 玻璃看得穿，不算
 
 // 偷懶地點（站著的）
 export const SPOTS = [
   { kind: 'dessert', x: 1.1, z: 0.72, yaw: N }, { kind: 'dessert', x: 1.9, z: 0.72, yaw: N }, { kind: 'dessert', x: 2.6, z: 0.72, yaw: N },
   { kind: 'dessert', x: 1.1, z: -0.72, yaw: S }, { kind: 'dessert', x: 1.9, z: -0.72, yaw: S }, { kind: 'dessert', x: 2.6, z: -0.72, yaw: S },
-  { kind: 'coffee', x: -7.125, z: -5.15, yaw: N }, { kind: 'coffee', x: -8.6, z: -5.15, yaw: N }, // 站在兩張椅子中間，才不會和「坐下」搶按鈕
-  { kind: 'gaze', x: 8.95, z: 4, yaw: E }, { kind: 'gaze', x: 8.95, z: 5.2, yaw: E }, { kind: 'gaze', x: -10.6, z: 6.35, yaw: S }, // 對著玻璃，不要正對窗框
+  { kind: 'coffee', x: -7.125, z: -5.15, yaw: N }, { kind: 'coffee', x: -8.65, z: -5.15, yaw: N }, // 站在兩張椅子中間，才不會和「坐下」搶按鈕
+  { kind: 'gaze', x: 8.95, z: 4, yaw: E }, { kind: 'gaze', x: 6.5, z: 6.35, yaw: S }, { kind: 'gaze', x: -10.6, z: 6.35, yaw: S }, // 前兩個在陽台；窗邊那個對著玻璃，不要正對窗框
 ];
 // 影印：走過去的人是在做正事，抓了算冤枉
 export const PRINT = { kind: 'print', x: 8.95, z: -4.95, yaw: N };
 // 老闆巡邏點
 export const PATROL = [
-  [-7.9, -5.1], [-4.2, -5.3], [-0.6, -5.15], [2.6, -5.15], [6, -4.3], [8.5, -3.2], [8.5, 0.6], [7.8, 4.2], [4.2, 0.4], [4.2, -3.2], [4.2, 3.4],
+  [-7.9, -5.1], [-3.4, -5.2], [-0.6, -5.15], [2.6, -5.15], [6.6, -5.17], [8.6, -3.6], [8.3, 0.7], [6.8, 4.2], [4.2, 0.4], [4.65, -1.7], [3.82, 3.6],
   [-7.4, -1], [-3.4, -1.4], [0.4, -1], [2.8, -1], [-7.4, 1], [-3.4, 1.4], [0.4, 1], [2.8, 1],
   [-7.4, 5.5], [-3.4, 5.5], [0.4, 5.5], [3, 5.5], [-10.5, 3.4], [-10.5, -3.6], [-3.4, -3.2], [-3.4, 3.2], [-10.2, 0],
 ].map(([x, z]) => ({ x, z }));
