@@ -25,7 +25,7 @@
 - `src/data.js` 難度與每種偷懶的數值；`layout.js` 座位、家具位置、視線與尋路；`sim.js` 規則（不碰畫面）；`bot.js` 自動玩家；`world.js` 場景；`people.js` 人物、姿勢、髮型；`view.js` 鏡頭與光線；`main.js` 流程、操作、介面；`audio.js` 音效
 - 座位異動：改 `layout.js` 的 `row(...)`，分機前加 `*` 代表空位
 - 存檔在瀏覽器 localStorage（`moyu-office.v1`）
-- 發布新版時把 `sw.js` 的快取版本號加一
+- 打包時 `tools/stamp.mjs` 會依內容換掉 `index.html`、`sw.js` 裡的版本號，不用手動改。GitHub Pages 讓瀏覽器把檔案留用 10 分鐘，靠版本號才能一發布就看到新版；開著的首頁也會自己換上
 
 返回鍵：歷史順序是首頁 → 選單 → 暫停 → 遊戲，所以遊戲中按返回一定先暫停。
 

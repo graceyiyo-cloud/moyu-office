@@ -38,7 +38,7 @@ const page = (t, body, extra = '') => `<section class="page"><div class="head"><
 function show(s) {
   state = s; const x = $('.scroll', scrEl)?.scrollLeft; scrEl.innerHTML = SCREENS[s] ? SCREENS[s]() : ''; const sc = $('.scroll', scrEl);
   if (sc) { const on = $('.seat.on', sc); sc.scrollLeft = x ?? (on ? on.parentNode.offsetLeft + on.offsetLeft - sc.clientWidth / 2 + on.offsetWidth / 2 : 0); }
-  view.setFaces($$('[data-face]', scrEl).map((cv) => ({ cv, id: cv.dataset.face })));
+  view.setFaces($$('[data-face]', scrEl).map((cv) => ({ cv, id: cv.dataset.face }))); renew();
 }
 function openSheet(html, wide) { sheet.innerHTML = `<div class="card ${wide ? 'wide' : ''}" role="dialog" aria-modal="true">${html}</div>`; sheet.hidden = false; }
 const closeSheet = () => { sheet.hidden = true; sheet.innerHTML = ''; };
@@ -248,6 +248,12 @@ addEventListener('click', (e) => {
   else if (b.id === 'bPause') history.back(); else if (b.id === 'bView') toggleView();
 });
 
+// ── 更新 ──
+// 打開或回到這一頁時問一次有沒有新版。有的話在首頁重新整理換上，遊戲或輸入到一半先不動，回首頁再換
+const VER = $('script[src*="?v="]')?.src.split('?v=')[1]; let newer = false;
+function renew() { if (!newer || state !== 'home' || game || !sheet.hidden) return; newer = false; try { if (Date.now() - (sessionStorage.moyuRenew || 0) < 2e4) return; sessionStorage.moyuRenew = Date.now(); location.reload(); } catch { /* 無痕模式 */ } }
+async function lookNew() { if (location.protocol !== 'https:' || !VER || document.hidden) return; try { const t = await (await fetch('index.html', { cache: 'no-cache' })).text(); if (t.includes('?v=') && !t.includes(`?v=${VER}`)) { newer = true; renew(); } } catch { /* 離線 */ } }
+
 // ── 啟動 ──
 const localRoster = () => new Promise((res) => { if (location.protocol !== 'file:' && !['localhost', '127.0.0.1'].includes(location.hostname)) return res(); const s = document.createElement('script'); s.src = 'roster.local.js'; s.onload = () => { setLocal(window.MOYU_ROSTER); res(); }; s.onerror = () => res(); document.head.append(s); });
 (async () => {
@@ -256,5 +262,6 @@ const localRoster = () => new Promise((res) => { if (location.protocol !== 'file
   demo(); bindInput(); const s = history.state?.s || location.hash.slice(1);
   if (history.state?.s && s !== 'home') { if (['play', 'result'].includes(s)) history.go(-2); else if (['pause', 'edit', 'paste', 'pass'].includes(s)) history.back(); else show(s); } else if (['boss', 'staff', 'roster'].includes(s)) { history.replaceState({ s: 'home' }, '', '#home'); goTo(s); } else { history.replaceState({ s: 'home' }, '', '#home'); show('home'); }
   requestAnimationFrame(loop); if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+  lookNew(); addEventListener('focus', lookNew); document.addEventListener('visibilitychange', lookNew);
   window.__moyu = { get sim() { return sim; }, view, inp, get game() { return game; } };
 })();
