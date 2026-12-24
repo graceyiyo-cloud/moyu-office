@@ -4,7 +4,7 @@ import { View } from './view.js';
 import { SEATS, CHART, clamp, wrap, dist } from './layout.js';
 import { KINDS, SEAT_KINDS, DAYS, BOSSES, HEAR } from './data.js';
 import { HAIR_N, HAIR_NAMES, HAIRC, HAIRC_NAMES } from './people.js';
-import { store, save, STAFF, FAV_NAMES, nameOf, labelOf, lookOf, favs, setPerson, setLocal, locked, unlock, unlockSaved, exportText, importText } from './roster.js';
+import { store, save, STAFF, FAV_NAMES, nameOf, labelOf, lookOf, recast, favs, setPerson, setLocal, locked, unlock, unlockSaved, exportText, importText } from './roster.js';
 import { icon } from './icons.js';
 import * as snd from './audio.js';
 
@@ -205,12 +205,12 @@ function toggleView() { view.fps = !view.fps; const g = view.rig; if (view.fps) 
 let edit = null;
 function editSeat(id) {
   edit = { ...lookOf(id), id }; nav('edit');
-  openSheet(`${face(id)}<input class="field" maxlength="8" placeholder="分機 ${id}" value="${esc(nameOf(id))}" aria-label="分機 ${id} 的姓名"><div class="hair"><button class="ic" data-hair="-1" aria-label="上一個髮型">${icon('back')}</button><span></span><button class="ic flip" data-hair="1" aria-label="下一個髮型">${icon('back')}</button><button class="ic specs" data-specs="1" aria-label="眼鏡">${icon('glasses')}</button></div><div class="tones">${HAIRC.map((c, i) => `<button data-tone="${i}" aria-label="${HAIRC_NAMES[i]}" style="--c:${c}"></button>`).join('')}</div><div class="favs"><span>最愛</span>${SEAT_KINDS.map((k) => `<button data-fav="${k}">${icon(k)}${FAV_NAMES[k]}</button>`).join('')}</div><button class="go" data-act="done">儲存</button>`);
+  openSheet(`${face(id)}<input class="field" maxlength="8" placeholder="分機 ${id}" value="${esc(nameOf(id))}" aria-label="分機 ${id} 的姓名"><div class="who" role="group" aria-label="角色"><button data-who="0">女生</button><button data-who="1">男生</button></div><div class="hair"><button class="ic" data-hair="-1" aria-label="上一個髮型">${icon('back')}</button><span></span><button class="ic flip" data-hair="1" aria-label="下一個髮型">${icon('back')}</button><button class="ic specs" data-specs="1" aria-label="眼鏡">${icon('glasses')}</button></div><div class="tones">${HAIRC.map((c, i) => `<button data-tone="${i}" aria-label="${HAIRC_NAMES[i]}" style="--c:${c}"></button>`).join('')}</div><div class="favs"><span>最愛</span>${SEAT_KINDS.map((k) => `<button data-fav="${k}">${icon(k)}${FAV_NAMES[k]}</button>`).join('')}</div><button class="go" data-act="done">儲存</button>`);
   $('.card', sheet).classList.add('edit'); drawEdit();
 }
 function drawEdit() {
   const on = (sel, f) => $$(sel, sheet).forEach((b) => { const v = f(b.dataset); b.classList.toggle('on', v); b.setAttribute('aria-pressed', v); }); $('.hair span', sheet).textContent = HAIR_NAMES[edit.h];
-  on('[data-tone]', (d) => +d.tone === edit.c); on('[data-specs]', () => !!edit.g); on('[data-fav]', (d) => d.fav === edit.f);
+  on('[data-who]', (d) => (d.who === '1') === edit.m); on('[data-tone]', (d) => +d.tone === edit.c); on('[data-specs]', () => !!edit.g); on('[data-fav]', (d) => d.fav === edit.f);
   view.setFaces([{ cv: $('.face', sheet), id: edit.id, look: { ...edit }, ...acting(edit.f) }]);
 }
 // 密語：輸入一次，這台裝置就會記住
@@ -244,7 +244,7 @@ addEventListener('click', (e) => {
   if (d.act) act(d.act); else if (d.go) { snd.unlock(); snd.play('tap'); goTo(d.go); }
   else if (d.day) begin('boss', +d.day); else if (d.boss) { store.lv = +d.boss; save(); show('staff'); }
   else if (d.seat) { snd.play('tap'); if (state === 'roster') editSeat(d.seat); else { store.seat = d.seat; save(); show('staff'); } }
-  else if (d.hair || d.tone || d.specs || d.fav) { if (d.hair) edit.h = (edit.h + +d.hair + HAIR_N) % HAIR_N; if (d.tone) edit.c = +d.tone; if (d.specs) edit.g = !edit.g; if (d.fav) edit.f = d.fav; snd.play('tap'); drawEdit(); }
+  else if (d.who || d.hair || d.tone || d.specs || d.fav) { if (d.who) edit = recast(edit.id, edit, d.who === '1'); if (d.hair) edit.h = (edit.h + +d.hair + HAIR_N) % HAIR_N; if (d.tone) edit.c = +d.tone; if (d.specs) edit.g = !edit.g; if (d.fav) edit.f = d.fav; snd.play('tap'); drawEdit(); }
   else if (b.id === 'bPause') history.back(); else if (b.id === 'bView') toggleView();
 });
 

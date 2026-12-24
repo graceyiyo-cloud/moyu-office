@@ -56,6 +56,11 @@ if (part === 'names') { // 名單：加密、匯入匯出、台詞長度。失�
   const all = R.exportText(); ok(all.split('\n').length === 29, '匯出行數不對'); ok(R.importText(all) === 29 && R.exportText() === all && !Object.keys(R.store.names).length && !Object.keys(R.store.looks).length, '匯出再匯入不一致');
   const [a, b] = R.STAFF.map((s) => s.id), old = R.nameOf(b); ok(R.importText(`${a}：測試 員 灰白 眼鏡 零食\n亂打的一行\n999 不存在`) === 1, '匯入行數不對'); const l = R.lookOf(a); ok(R.nameOf(a) === '測試 員' && l.g && l.f === 'snack' && R.nameOf(b) === old, '外觀或愛好沒有套用');
   R.setPerson(a, '', l); ok(R.nameOf(a) === '' && R.labelOf(a) === `分機 ${a}`, '清空姓名後沒有改顯示分機'); R.store.looks[b] = 2; ok(R.lookOf(b).h === 2, '讀不到舊版髮型'); ok(Object.keys(R.favs()).length === 29, '愛好人數不對');
+  const { HAIR_NAMES } = await import('../src/people.js'), c = '117', girl = [2, 3, 4, 5], hairs = () => R.STAFF.map((s) => R.lookOf(s.id)); // 男生、女生角色
+  R.store.names = {}; R.store.looks = {}; ok(hairs().every((o) => o.m === false && HAIR_NAMES[o.h] !== '平頭'), '女生預設不該有平頭'); const was = JSON.stringify(R.lookOf(c)), list = R.STAFF.map((s) => `${s.id} 人${s.id} 男`).join('\n');
+  ok(R.importText(list) === 29 && hairs().every((o) => o.m && !girl.includes(o.h)) && new Set(hairs().map((o) => o.h)).size >= 5, '男生預設配到女生髮型，或髮型太單調'); ok(R.exportText() === list, '男生角色匯出不一致');
+  R.setPerson(c, '', R.recast(c, R.lookOf(c), false)); ok(!R.store.looks[c] && JSON.stringify({ ...R.lookOf(c) }) === was, '男生換回女生後外觀不一樣'); R.importText(`${c} 小明 男 馬尾 灰白`); const p = R.lookOf(c), q = R.recast(c, p, false); ok(p.m && p.h === 5 && p.c === 6 && !q.m && q.h === 5 && q.c === 6, '自己選的髮型、髮色被換掉');
+  R.setLocal({ [c]: '小明 男' }); R.store.looks = {}; ok(R.lookOf(c).m && !girl.includes(R.lookOf(c).h), '名單寫了男卻不是男生角色'); R.setPerson(c, '小明', R.recast(c, R.lookOf(c), false)); ok(R.store.looks[c].m === false && !R.lookOf(c).m && R.exportText().includes(`${c} 小明 女`), '名單是男生時改不回女生'); R.setLocal({});
   for (const t of [...Object.values(SAY).flat(), ...OOPS, ...YELL]) ok(t.length <= 8, `台詞太長：${t}`); for (const k of Object.keys(KINDS)) ok(SAY[k]?.length && HEAR[k], `${k} 沒有台詞或聲音`);
   const { existsSync, readFileSync, readdirSync } = await import('node:fs'), root = new URL('../', import.meta.url), real = new URL('roster.local.js', root), read = (f) => readFileSync(new URL(f, root), 'utf8'); let leak = '';
   if (existsSync(real)) { // 這台電腦有名單時，確認要發布的檔案解得開，而且沒有明文
@@ -63,6 +68,6 @@ if (part === 'names') { // 名單：加密、匯入匯出、台詞長度。失�
     ok(Object.keys(w.MOYU_ROSTER).length === 29 && JSON.stringify(await L.open(await L.toKey(w.MOYU_PASS, LOCKED), LOCKED)) === text && read('app.js').includes(LOCKED.d), 'names.js 或 app.js 不是最新名單，要重新打包');
     const files = ['./', 'src/', 'test/', 'tools/'].flatMap((d) => readdirSync(new URL(d, root), { withFileTypes: true }).filter((f) => f.isFile() && f.name !== 'roster.local.js').map((f) => d + f.name)); for (const f of files) { const t = read(f); ok(!secret.some((x) => t.includes(x)), `${f} 裡有明文姓名或密語`); } leak = `、${files.length} 個檔案沒有明文`;
   }
-  console.log(`名單：密語、匯入匯出、舊存檔、台詞長度${leak}，已檢查`);
+  console.log(`名單：密語、男女角色、匯入匯出、舊存檔、台詞長度${leak}，已檢查`);
 }
 process.exit(bad ? 1 : 0);
