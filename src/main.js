@@ -100,7 +100,7 @@ const bearing = (o) => wrap(Math.atan2(o.x - sim.me.x, o.z - sim.me.z) - view.ri
 function cue(e, p) { // 看不到人在偷懶時，從聲音的方向冒出字
   const q = sim.byId[e.id], d = dist(q, sim.me), s = view.screen(p.px, 1.75, p.pz), inside = s.ok && s.x > 20 && s.x < view.w - 20 && s.y > 110 && s.y < view.h - 120, r = bearing(q);
   snd.play('cue', { k: e.kind, v: clamp(1.1 - d / 10, 0.12, 1), pan: clamp(-Math.sin(r), -1, 1) * 0.8 }); if ((inside && (d < 1.9 || sim.exposed(q))) || $$('.cue').length > 2) return;
-  const at = inside ? { x: clamp(s.x, 50, view.w - 50), y: s.y } : edge(r, 54), el = document.createElement('div'); el.className = 'cue'; el.textContent = HEAR[e.kind]; el.style.cssText = `left:${at.x}px;top:${at.y}px;font-size:${Math.round(26 - d)}px`; hud.prepend(el); setTimeout(() => el.remove(), 1500); if (!inside) tip('cue', '聽到聲音了，往那邊找');
+  const at = inside ? { x: clamp(s.x, 50, view.w - 50), y: s.y } : edge(r, 54), el = document.createElement('div'); for (let i = 0; i < 3; i++) if ($$('.cue').some((c) => Math.abs(c.offsetLeft - at.x) < 104 && Math.abs(c.offsetTop - at.y) < 28)) at.y += at.y < view.h / 2 ? 30 : -30; /* 不和別的字疊在一起 */ el.className = 'cue'; el.textContent = HEAR[e.kind]; el.style.cssText = `left:${at.x}px;top:${at.y}px;font-size:${Math.round(26 - d)}px`; hud.prepend(el); setTimeout(() => el.remove(), 1500); if (!inside) tip('cue', '聽到聲音了，往那邊找');
 }
 function tips() {
   const me = sim.me, key = root.classList.contains('keys') && !touchDev;
