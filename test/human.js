@@ -2,6 +2,25 @@
 import { PATROL, dist, findPath, standPoint, wrap } from '../src/layout.js';
 export const HUMANS = [{ react: 0.25, slip: 0.05, sneak: 4.5 }, { react: 0.42, slip: 0.15, sneak: 3.2 }, { react: 0.65, slip: 0.3, sneak: 1.6 }];
 const CAM = { d: 8, p: 0.8, tv: Math.tan(30 * Math.PI / 180), th: Math.tan(30 * Math.PI / 180) * 384 / 824 };
+// 擬真員工：只輪流按幾顆，反應慢、會恍神，常等眼睛亮了才放，被嚇到會停一下才敢再按
+// react 反應秒數、shy 停多久、watch 先注意到老闆走近的機率、lapse 恍神的機率、rash 剛被抓完馬上又按的機率、hold 幾秒換一招
+export const WORKERS = [
+  { n: '熟練', react: 0.3, shy: 0.6, watch: 0.9, lapse: 0.08, rash: 0, hold: 5, kinds: ['nap', 'video', 'snack', 'shop', 'phone'] },
+  { n: '普通', react: 0.5, shy: 1.2, watch: 0.6, lapse: 0.2, rash: 0.1, hold: 7, kinds: ['phone', 'snack', 'video'] },
+  { n: '隨興', react: 0.75, shy: 1.8, watch: 0.35, lapse: 0.35, rash: 0.25, hold: 10, kinds: ['phone', 'snack'] },
+  { n: '只按手機', react: 0.6, shy: 1.5, watch: 0.5, lapse: 0.25, rash: 0.15, hold: 99, kinds: ['phone'] },
+];
+export class HumanStaff {
+  constructor(sim, o) { this.s = sim; this.o = o; this.wait = 1; this.risk = 0; this.slow = 0; this.i = (sim.rng() * o.kinds.length) | 0; this.left = o.hold; this.hit = 0; this.rest = this.near = this.see = this.scared = false; }
+  input(dt) {
+    const s = this.s, b = s.boss, me = s.me, o = this.o, d = dist(b, me), at = Math.abs(wrap(Math.atan2(me.x - b.x, me.z - b.z) - b.yaw));
+    const near = !['sit', 'scold', 'caught', 'lecture'].includes(b.st) && (d < 2.8 || (d < 5.5 && at < 1)); if (near && !this.near) this.see = s.rng() < o.watch; this.near = near;
+    if (s.sus > 0.08 || (near && this.see)) { if (!this.risk) this.slow = s.rng() < o.lapse ? 1.1 : 0; this.risk += dt; if (this.risk > o.react + this.slow) this.wait = o.shy; } else { this.risk = 0; this.wait -= dt; }
+    if (s.strikes > this.hit) { this.hit = s.strikes; this.scared = s.rng() >= o.rash; } if (this.scared) { if (b.st === 'caught' || b.st === 'stare' || (d < 3 && at < 1.2)) this.wait = o.shy; else this.scared = false; }
+    if (s.work < 20) this.rest = true; if (s.work > 45) this.rest = false; if (this.wait > 0 || this.rest) return {};
+    this.left -= dt; if (this.left <= 0) { this.left = o.hold; this.i++; } return { hold: o.kinds[this.i % o.kinds.length] };
+  }
+}
 export class HumanBoss {
   constructor(sim, o) { this.s = sim; this.o = o; this.yaw = sim.boss.yaw; this.t = null; this.think = 0.8; this.press = null; this.path = []; this.heard = null; this.been = []; }
   // 這個點在不在鏡頭畫面內

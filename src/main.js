@@ -2,7 +2,7 @@ import { Sim } from './sim.js';
 import { BossBot } from './bot.js';
 import { View } from './view.js';
 import { SEATS, CHART, clamp, wrap, dist } from './layout.js';
-import { KINDS, SEAT_KINDS, DAYS, BOSSES, HEAR } from './data.js';
+import { KINDS, SEAT_KINDS, DAYS, BOSSES, HEAR, FEEL } from './data.js';
 import { HAIR_N, HAIR_NAMES, HAIRC, HAIRC_NAMES } from './people.js';
 import { store, save, STAFF, FAV_NAMES, nameOf, labelOf, called, lookOf, recast, favs, setPerson, setLocal, locked, unlock, unlockSaved, exportText, importText } from './roster.js';
 import { icon } from './icons.js';
@@ -108,8 +108,8 @@ function tips() {
     const q = sim.staff.find((e) => e.state === 'slack' && dist(e, me) < 7 && sim.exposed(e) && view.screen(e.x, 1.4, e.z).ok); if (q) tip('icon', '有圖示就是在偷懶，靠近按抓'); if (q && q.aware > 0.45 && !me.crouch) tip('ring', '圈圈滿了就會收手，試試躡腳');
     if (sim.staff.some((e) => (e.state === 'print' || e.paper) && dist(e, me) < 3.5)) tip('print', '去影印的人在做事，不能抓');
   } else {
-    if (sim.sus > 0.18 && me.state === 'slack') tip('seen', '被看到了，先放開'); if (me.state === 'slack' && (sim.fresh[me.kind] ?? 1) < 0.45) tip('stale', '同一招膩了，換一個'); if (sim.work < 24) tip('work', '工作條快沒了，放開做點事');
-    if (sim.t > 45 && me.sit && sim.sus < 0.05) tip('stand', key ? '按方向鍵可以離開座位' : '推搖桿可以離開座位');
+    if (sim.sus > 0.18 && me.state === 'slack') tip('seen', '被看到了，先放開'); if (me.state === 'slack' && (sim.fresh[me.kind] ?? 1) < FEEL.stale + 0.08) tip('stale', '同一招膩了，換一個'); if (sim.work < 24) tip('work', '工作條快沒了，放開做點事');
+    if (sim.strikes && sim.boss.st === 'stare') tip('glare', called('等老闆走開再摸')); if (sim.t > 18 && me.sit && sim.sus < 0.05) tip('stand', key ? '按方向鍵可以離開座位' : '推搖桿可以離開座位');
   }
 }
 function buildGoal() { const c = sim.cfg; hud.dataset.m = game.mode; $('#goal').innerHTML = game.mode === 'staff' ? '<div class="meters"><div class="f"><span>摸魚</span><u><s></s></u></div><div class="w"><span>工作</span><u><s></s></u></div></div>' : c.over ? '<div class="count">抓到<b>0</b>個</div>' : `<div class="stamps">${Array.from({ length: c.goal }, (_, i) => `<i>${i + 1}</i>`).join('')}</div>`; $('#eye').innerHTML = icon('eye'); $('#eye').hidden = true; $('#warn').innerHTML = icon('foot'); }
@@ -129,8 +129,8 @@ function drawHud(mx, mz) {
     setA('tg', !!sim.target, (v) => $('[data-k=grab]').classList.toggle('idle', !v)); setA('sn', inp.sneak || inp.shift, (v) => { const b = $('[data-k=sneak]'); b.classList.toggle('on', v); b.setAttribute('aria-pressed', v); });
   } else {
     buildPad(); const f = sim.fun / sim.cfg.goal; setA('f', Math.round(f * 300), (v) => { $('.f s').style.transform = `scaleX(${v / 300})`; }); setA('w', Math.round(sim.work), (v) => { $('.w s').style.transform = `scaleX(${v / 100})`; $('.w').classList.toggle('low', v < 22); });
-    const sus = sim.sus; setA('e', sus > 0.02, (v) => { $('#eye').hidden = !v; }); setA('s', Math.round(sus * 40), (v) => { $('#eye').style.setProperty('--p', v / 40); $('#vig').style.opacity = Math.max(0, v / 40 - 0.15); });
-    if (padKey === 'sit') for (const k of SEAT_KINDS) { const v = Math.round((sim.fresh[k] ?? 1) * 20); setA(`k${k}`, v, () => { $(`[data-hold=${k}] s`).style.transform = `scaleX(${v / 20})`; }); setA(`h${k}`, inp.hold === k, (d) => $(`[data-hold=${k}]`).classList.toggle('down', d)); }
+    const sus = sim.sus; setA('e', sus > 0.02 || sim.boss.st === 'stare', (v) => { $('#eye').hidden = !v; }); setA('s', Math.round(sus * 40), (v) => { $('#eye').style.setProperty('--p', v / 40); $('#vig').style.opacity = Math.max(0, v / 40 - 0.15); });
+    if (padKey === 'sit') for (const k of SEAT_KINDS) { const v = Math.round(((sim.fresh[k] ?? 1) - FEEL.stale) / (1 - FEEL.stale) * 20); setA(`k${k}`, v, () => { $(`[data-hold=${k}] s`).style.transform = `scaleX(${v / 20})`; }); setA(`h${k}`, inp.hold === k, (d) => $(`[data-hold=${k}]`).classList.toggle('down', d)); }
     if (padKey === 'up') { const c = sim.ctxOn || sim.ctx; setA('ctx', c ? c.kind + c.n : '-', () => { const b = $('[data-k=ctx]'); b.disabled = !c; b.innerHTML = c ? `${icon(c.kind)}${c.n}<kbd>空白鍵</kbd>` : icon('walk'); }); }
     setA('lid', sim.me.state === 'slack' && sim.me.kind === 'nap', (v) => { $('#lids').className = v ? 'on' : ''; });
     // 老闆在畫面外時，邊緣顯示腳步

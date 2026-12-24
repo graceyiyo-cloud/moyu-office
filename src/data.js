@@ -1,15 +1,15 @@
 // 難度都在這裡調
 // see 視覺警覺、hear 聽覺警覺、fov 視野半角、hide 收手秒數、h 露出高度、back 只有從背後才看得到、fun 員工模式每秒摸魚值
 export const KINDS = {
-  phone: { n: '滑手機', see: 0.8, hear: 1, fov: 70, hide: 0.3, h: 1.02, fun: 1.05, pts: 100 },
-  snack: { n: '吃零食', see: 1, hear: 0.7, fov: 80, hide: 0.5, h: 1.15, fun: 1.35, pts: 100 },
-  shop: { n: '逛網拍', see: 0.8, hear: 0.8, fov: 60, hide: 0.4, h: 1.15, back: true, fun: 1.35, pts: 110 },
-  video: { n: '看影片', see: 0.55, hear: 0.12, fov: 50, hide: 0.55, h: 1.15, back: true, fun: 1.7, pts: 120 },
-  nap: { n: '打瞌睡', see: 0, hear: 1.1, fov: 0, hide: 0.95, h: 1, fun: 2.4, pts: 150 },
-  chat: { n: '聊天', see: 0.8, hear: 0.45, fov: 95, hide: 0.5, h: 1.2, fun: 2.1, pts: 120 },
-  dessert: { n: '吃點心', see: 0.9, hear: 0.5, fov: 80, hide: 0.45, h: 1.45, fun: 3, pts: 120, stand: true },
-  coffee: { n: '泡咖啡', see: 0.8, hear: 0.6, fov: 70, hide: 0.45, h: 1.45, fun: 2.8, pts: 120, stand: true },
-  gaze: { n: '看風景', see: 0.5, hear: 0.9, fov: 60, hide: 0.35, h: 1.45, fun: 2.6, pts: 120, stand: true },
+  phone: { n: '滑手機', see: 0.8, hear: 1, fov: 70, hide: 0.3, h: 1.02, fun: 2.6, pts: 100 },
+  snack: { n: '吃零食', see: 1, hear: 0.7, fov: 80, hide: 0.5, h: 1.15, fun: 3, pts: 100 },
+  shop: { n: '逛網拍', see: 0.8, hear: 0.8, fov: 60, hide: 0.4, h: 1.15, back: true, fun: 3, pts: 110 },
+  video: { n: '看影片', see: 0.55, hear: 0.12, fov: 50, hide: 0.55, h: 1.15, back: true, fun: 3.4, pts: 120 },
+  nap: { n: '打瞌睡', see: 0, hear: 1.1, fov: 0, hide: 0.95, h: 1, fun: 3.9, pts: 150 },
+  chat: { n: '聊天', see: 0.8, hear: 0.45, fov: 95, hide: 0.5, h: 1.2, fun: 6.5, pts: 120 },
+  dessert: { n: '吃點心', see: 0.9, hear: 0.5, fov: 80, hide: 0.45, h: 1.45, fun: 8.8, pts: 120, stand: true },
+  coffee: { n: '泡咖啡', see: 0.8, hear: 0.6, fov: 70, hide: 0.45, h: 1.45, fun: 8.3, pts: 120, stand: true },
+  gaze: { n: '看風景', see: 0.5, hear: 0.9, fov: 60, hide: 0.35, h: 1.45, fun: 8, pts: 120, stand: true },
 };
 export const SEAT_KINDS = ['phone', 'snack', 'shop', 'video', 'nap'];
 
@@ -24,14 +24,17 @@ export const DAYS = [
 ];
 export const DAY_LEN = 110, OVER_LEN = 40, OVER_ADD = 7;
 
-// 當員工：r 起疑速度、walk 走路速度、rest 坐在位子的秒數、turn 殺回馬槍機率、visit 多久一定會繞過來
+// 當員工：r 起疑速度、walk 走路速度、rest 坐在位子的秒數、turn 殺回馬槍機率、visit 多久一定會繞過來、first 開場幾秒後第一次過來
 export const BOSSES = [
-  { n: '佛系老闆', goal: 70, r: 0.7, walk: 1.35, rest: [6, 10], turn: 0, visit: 26, fov: 48, cone: true, events: [['tea', 0.45, 20]], note: '走得慢，常坐著' },
-  { n: '精明老闆', goal: 80, r: 0.95, walk: 1.6, rest: [3, 6], turn: 0.25, visit: 19, fov: 55, cone: true, events: [['dark', 0.45, 18]], note: '偶爾突然回頭' },
-  { n: '神出鬼沒', goal: 85, r: 1.15, walk: 1.8, rest: [2, 4], turn: 0.45, visit: 16, fov: 58, events: [['tea', 0.3, 18], ['dark', 0.62, 16]], note: '看不到視線範圍' },
+  { n: '佛系老闆', goal: 70, r: 0.42, walk: 1.35, rest: [6, 10], turn: 0, visit: 28, first: [6, 9], fov: 48, cone: true, events: [['tea', 0.14, 20]], note: '走得慢，常坐著' },
+  { n: '精明老闆', goal: 90, r: 0.72, walk: 1.6, rest: [3, 6], turn: 0.25, visit: 20, first: [4, 7], fov: 55, cone: true, events: [['dark', 0.2, 16]], note: '偶爾突然回頭' },
+  { n: '神出鬼沒', goal: 105, r: 1, walk: 1.8, rest: [2, 4], turn: 0.45, visit: 15, first: [2, 6], fov: 58, events: [['tea', 0.14, 18], ['dark', 0.42, 14]], note: '看不到視線範圍' },
 ];
 export const STAFF_LEN = 120;
-export const WORK = { start: 70, up: 7, down: 3.6 };
+export const WORK = { start: 80, up: 10, down: 3 };
+// 當員工的手感：stale 同一招按久了最低剩幾成、tire 每秒降多少、away 離開座位的招式另計（加得多但很快就膩，賺一波就回來）、rest 沒按時每秒回多少、hide 放開後收手秒數的倍率
+// desk 老闆坐著時起疑的倍率、calm 沒被看到時起疑每秒消退、calmSeen 還被看著時每秒消退、glare 抓到之後多看幾秒才走、soft 那幾秒起疑的倍率（留時間反應）
+export const FEEL = { stale: 0.6, tire: 0.04, away: { stale: 0.15, tire: 0.1 }, rest: 0.08, hide: 0.6, desk: 0.3, calm: 0.32, calmSeen: 0.18, glare: 2.2, soft: 0.6 };
 
 // 每個人愛做的事：名單沒設定時依分機決定，大約一半時間會做這件事
 export const favDefault = (id) => SEAT_KINDS[2 * (((id / 100) | 0) + (id % 100)) % SEAT_KINDS.length];
