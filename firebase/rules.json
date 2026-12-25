@@ -1,0 +1,50 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "rooms": {
+      "$code": {
+        // 知道房號的人才讀得到；沒有列出所有房間的權限
+        ".read": "auth != null",
+        // 開房的人可以改整間房。房號沒人用、或已經開了超過 6 小時，才能拿來開新的
+        ".write": "auth != null && $code.matches(/^[0-9]{4}$/) && (!data.exists() || data.child('host').val() === auth.uid || data.child('at').val() < now - 21600000) && (!newData.exists() || newData.child('host').val() === auth.uid)",
+        ".validate": "newData.hasChildren(['host', 'at', 'info'])",
+        "host": { ".validate": "newData.isString() && newData.val().length < 60" },
+        "at": { ".validate": "newData.isNumber() && newData.val() <= now + 60000" },
+        // v 版本、lv 難度、st 第幾場（0 是還在等）、go 正在玩
+        "info": {
+          "v": { ".validate": "newData.isNumber()" },
+          "lv": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() < 3" },
+          "st": { ".validate": "newData.isNumber()" },
+          "go": { ".validate": "newData.isBoolean()" },
+          "$x": { ".validate": false }
+        },
+        // 誰還連著
+        "p": {
+          "$uid": {
+            ".write": "auth != null && auth.uid === $uid && root.child('rooms').child($code).child('host').exists()",
+            ".validate": "newData.isBoolean()"
+          }
+        },
+        // 位子 → 誰坐的。空位、自己的、或原本坐的人已經斷線，才能坐
+        "seat": {
+          "$id": {
+            ".write": "auth != null && root.child('rooms').child($code).child('host').exists() && ((newData.val() === auth.uid && (!data.exists() || data.val() === auth.uid || root.child('rooms').child($code).child('p').child(data.val()).val() !== true)) || (!newData.exists() && data.val() === auth.uid))",
+            ".validate": "newData.isString() && newData.val().length < 60 && $id.matches(/^([0-9]{3}|boss)$/)"
+          }
+        },
+        // 每個人的動作，只有自己能寫
+        "in": {
+          "$uid": {
+            ".write": "auth != null && auth.uid === $uid && root.child('rooms').child($code).child('host').exists()",
+            ".validate": "newData.isString() && newData.val().length < 60"
+          }
+        },
+        // 開房的人廣播的畫面，和結算
+        "s": { ".validate": "newData.isString() && newData.val().length < 4000" },
+        "end": { ".validate": "newData.isString() && newData.val().length < 4000" },
+        "$x": { ".validate": false }
+      }
+    }
+  }
+}

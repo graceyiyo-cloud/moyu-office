@@ -8,10 +8,10 @@ const ang = (o, p) => wrap(Math.atan2(p.x - o.x, p.z - o.z) - o.yaw - (o.head ||
 const turn = (o, to, max) => { const d = wrap(to - o.yaw); o.yaw = wrap(o.yaw + clamp(d, -max, max)); return Math.abs(d); };
 
 export class Sim {
-  constructor({ mode, level = 0, seat = null, seed = Date.now(), favs = {} }) { // favs：分機 → 愛做的事
+  constructor({ mode, level = 0, seat = null, seed = Date.now(), favs = {}, hunt = mode === 'boss', cfg = hunt ? DAYS[level] : BOSSES[level] }) { // favs：分機 → 愛做的事；hunt：老闆是真人
+    this.hunt = hunt; this.players = []; // 真人員工，連線時會有好幾個
     this.mode = mode; this.level = level; this.rng = rngOf(seed); this.t = 0; this.events = []; this.over = null;
-    this.cfg = mode === 'boss' ? DAYS[level] : BOSSES[level];
-    this.len = mode === 'boss' ? (this.cfg.over ? OVER_LEN : DAY_LEN) : STAFF_LEN; this.left = this.len;
+    this.cfg = cfg; this.len = hunt ? (cfg.over ? OVER_LEN : DAY_LEN) : STAFF_LEN; this.left = this.len;
     const bs = seatById.boss;
     this.boss = { x: bs.sx, z: bs.sz, yaw: bs.yaw, head: 0, crouch: false, v: 0, noise: 0, st: 'sit', timer: 3, path: null, act: 0, say: '', sayT: 0, sayMax: 0 };
     this.staff = SEATS.filter((s) => !s.vacant && !s.boss).map((s) => ({
@@ -21,10 +21,13 @@ export class Sim {
     this.byId = Object.fromEntries(this.staff.map((e) => [e.id, e]));
     this.score = 0; this.hearts = 3; this.combo = 0; this.comboT = 0; this.caught = 0; this.wrong = 0; this.log = []; this.target = null;
     this.ev = null; this.evI = 0; this.dark = false; this.errT = 5;
-    if (mode === 'boss') { Object.assign(this.boss, standPoint(bs), { st: 'play' }); this.me = this.boss; } else {
-      const me = this.me = this.byId[seat] || this.staff[0]; me.me = true; me.cool = 1e9;
-      this.sus = 0; this.fun = 0; this.work = WORK.start; this.fresh = {}; this.strikes = 0; this.awayT = 0; this.lock = 0; this.standT = 0; this.sinceVisit = this.cfg.visit - this.rand(...this.cfg.first); this.call = false; this.seen = false; this.ctx = null; this.ctxOn = false; this.funBy = {};
-    }
+    if (hunt) Object.assign(this.boss, standPoint(bs), { st: 'play' });
+    this.me = mode === 'boss' ? this.boss : this.enroll(this.byId[seat] || this.staff[0]);
+  }
+  // 這個位子由真人來坐：摸魚值、工作、起疑、警告都記在自己身上。tired 是每一招還剩幾成新鮮
+  enroll(e) {
+    e.me = true; e.cool = 1e9; if (!this.players.includes(e)) this.players.push(e);
+    return Object.assign(e, { sus: 0, fun: 0, work: WORK.start, tired: {}, strikes: 0, awayT: 0, lock: 0, standT: 0, sinceVisit: this.cfg.visit ? this.cfg.visit - this.rand(...this.cfg.first) : 0, call: false, seen: false, rise: false, ctx: null, ctxOn: false, funBy: {}, coughCd: 0 });
   }
   emit(t, o = {}) { this.events.push({ t, ...o }); }
   rand(a, b) { return a + (b - a) * this.rng(); }
@@ -54,7 +57,7 @@ export class Sim {
     if (this.over) return;
     this.t += dt; this.left = Math.max(0, this.left - dt);
     this.stepEvent(dt);
-    if (this.mode === 'boss') this.stepBossPlayer(dt, input); else { this.stepBossAI(dt); this.stepMe(dt, input); }
+    if (this.hunt) this.stepBossPlayer(dt, input); else { this.stepBossAI(dt); this.stepMe(dt, input); }
     this.stepStaff(dt);
     if (this.over) return;
     if (this.mode === 'boss') {
@@ -82,8 +85,8 @@ export class Sim {
     }
   }
   startTea() {
-    const spots = SPOTS.filter((s) => s.kind === 'dessert'); const pool = this.staff.filter((e) => !e.me && e.state === 'work').sort(() => this.rng() - 0.5).slice(0, spots.length - (this.mode === 'staff' ? 2 : 0));
-    pool.forEach((e, i) => { e.tea = true; this.send(e, spots[this.mode === 'staff' && i > 1 ? i + 1 : i], 1.3); });
+    const spots = SPOTS.filter((s) => s.kind === 'dessert'); const keep = this.players.length ? 2 : 0, pool = this.staff.filter((e) => !e.me && e.state === 'work').sort(() => this.rng() - 0.5).slice(0, spots.length - keep); // 留兩個位置給玩家
+    pool.forEach((e, i) => { e.tea = true; this.send(e, spots[keep && i > 1 ? i + 1 : i], 1.3); });
   }
 
   // ── 玩家當老闆 ──
@@ -112,7 +115,9 @@ export class Sim {
   grab() {
     const b = this.boss, e = this.target; b.act = 0.6;
     if (!e) { this.emit('miss'); return; }
-    b.yaw = Math.atan2(e.x - b.x, e.z - b.z); b.act = 1.25;
+    b.yaw = Math.atan2(e.x - b.x, e.z - b.z); b.act = 1.25; this.judge(e);
+  }
+  judge(e) {
     if (e.state === 'slack' || e.state === 'hide') {
       this.combo = this.comboT > 0 ? this.combo + 1 : 1; this.comboT = 11; const pts = Math.round(KINDS[e.kind].pts * (1 + 0.25 * (Math.min(this.combo, 5) - 1)) + (e.state === 'hide' ? 50 : 0));
       this.caught++; e.caught++; this.score += pts; this.log.push({ id: e.id, kind: e.kind, t: this.t }); if (this.cfg.over) { this.left = Math.min(60, this.left + Math.max(1.5, OVER_ADD - this.caught * 0.3)); }
@@ -149,8 +154,13 @@ export class Sim {
     e.state = 'hide'; e.timer = KINDS[e.kind].hide; e.aware = 1; this.emit('alert', { id: e.id });
     const p = e.partner; if (p && p.state === 'slack') p.aware += 0.5;
   }
+  alarm(e, k, d, S, H) { // 看到老闆或聽到腳步，警覺每秒增加多少
+    const b = this.boss; let up = 0;
+    if (k.see && this.staffSeesBoss(e)) up += k.see * S * (0.14 + 2.3 * Math.max(0, 1 - d / 8) ** 1.7) * (b.st === 'sit' ? 0.2 : 1);
+    const nr = b.noise * k.hear * H; if (d < nr) up += (1.7 * (1 - d / nr) + 0.5) * H; return up;
+  }
   stepStaff(dt) {
-    const b = this.boss, cfg = this.cfg, bossMode = this.mode === 'boss'; const S = bossMode ? cfg.see : 0.9, H = bossMode ? cfg.hear : 0.8;
+    const b = this.boss, cfg = this.cfg, bossMode = this.hunt; const S = bossMode ? cfg.see : 0.9, H = bossMode ? cfg.hear : 0.8;
     let n = 0; for (const e of this.staff) if (!e.me && e.state === 'slack' && !e.tea) n++;
     const want = (bossMode ? cfg.want : 6) + (this.dark ? 4 : 0);
     if (n < want && this.rng() < dt * 0.9) {
@@ -173,9 +183,7 @@ export class Sim {
           if (e.partner) look = clamp(wrap(Math.atan2(e.partner.x - e.x, e.partner.z - e.z) - e.yaw), -1.35, 1.35);
           else if (cfg.glance && e.kind !== 'nap') { e.glance -= dt; if (e.glance < 0) { if (e.glance < -0.75) { e.glance = this.rand(4, 9) / cfg.glance; e.side = 0; } else { e.side ||= this.rng() < 0.5 ? -1 : 1; look = e.side * 1.75; } } }
           e.head += (look - e.head) * Math.min(1, dt * 9);
-          const d = dist(e, b); let up = 0;
-          if (k.see && this.staffSeesBoss(e)) up += k.see * S * (0.14 + 2.3 * Math.max(0, 1 - d / 8) ** 1.7) * (b.st === 'sit' ? 0.2 : 1);
-          const nr = b.noise * k.hear * H; if (d < nr) up += (1.7 * (1 - d / nr) + 0.5) * H;
+          const d = dist(e, b), up = this.alarm(e, k, d, S, H);
           e.aware = up ? e.aware + up * dt : Math.max(0, e.aware - 0.22 * dt);
           if (e.fresh < 0.8) e.aware = Math.min(e.aware, 0.6);
           if (bossMode && (e.cue -= dt) <= 0) { e.cue = this.rand(2.6, 4.2); if (d < 9.5) this.emit('cue', { id: e.id, kind: e.kind }); }
@@ -187,7 +195,7 @@ export class Sim {
         case 'scold': e.timer -= dt; if (!e.sit) turn(e, Math.atan2(b.x - e.x, b.z - e.z), 6 * dt); if (e.timer <= 0) { e.kind = null; e.tea = false; if (e.sit) { e.state = 'work'; e.sweat = 6; } else this.goBack(e, 1.9); } break;
         case 'walk': if (e.huff > 0) { e.v = 0; break; }
           if (this.follow(e, dt, e.speed)) {
-            const g = e.goal; if (!bossMode && !this.me.sit && dist(this.me, g) < 0.5) { this.goBack(e, 1.3); break; } // 被玩家佔走
+            const g = e.goal; if (this.players.some((p) => !p.sit && dist(p, g) < 0.5)) { this.goBack(e, 1.3); break; } // 被玩家佔走
             Object.assign(e, { x: g.x, z: g.z, yaw: g.yaw, v: 0, aware: 0, fresh: 0, cue: this.rand(0.8, 3) });
             if (g.kind === 'print') { e.state = 'print'; e.timer = this.rand(3.5, 5.5); } else { e.state = 'slack'; e.kind = g.kind; e.timer = e.tea ? 99 : this.rand(9, 15); }
           } break;
@@ -207,22 +215,23 @@ export class Sim {
   // ── 電腦老闆 ──
   go(to, st) { const b = this.boss; if (b.st === 'sit') Object.assign(b, standPoint(seatById.boss)); b.path = findPath(b, to); b.st = st; b.goal = to; b.head = 0; b.soft = b.due = false; }
   nextPatrol() {
-    const b = this.boss, me = this.me, c = this.cfg;
-    if (this.sinceVisit > c.visit) { this.go(me.sit ? standPoint(me.seat) : me, 'go'); b.due = true; this.sinceVisit = 0; return; }
+    const b = this.boss, c = this.cfg, late = this.players.reduce((a, p) => (p.sinceVisit > (a ? a.sinceVisit : c.visit) ? p : a), null);
+    if (late) { this.go(late.sit ? standPoint(late.seat) : late, 'go'); b.due = true; late.sinceVisit = 0; return; }
     if (this.trips-- <= 0) { this.trips = 2 + (this.rng() * 4 | 0); this.go(standPoint(seatById.boss), 'home'); return; }
     const opts = PATROL.filter((p) => dist(p, b) > 3 && dist(p, b) < 11); this.go(this.pick(opts.length ? opts : PATROL), 'go');
   }
+  answer() { const p = this.players.find((q) => q.call); if (!p) return false; p.call = false; this.go(standPoint(p.seat), 'call'); this.boss.who = p; return true; } // 有人工作沒進度，過去找他
   stepBossAI(dt) {
-    const b = this.boss, c = this.cfg, me = this.me; b.noise = b.v / 2.75 * 3.1; this.sinceVisit += dt; if (dist(b, me) < 2.6) this.sinceVisit = 0; b.act = Math.max(0, b.act - dt); if (b.sayT > 0) b.sayT -= dt;
+    const b = this.boss, c = this.cfg, me = b.who ||= this.players[0]; b.noise = b.v / 2.75 * 3.1; for (const p of this.players) { p.sinceVisit += dt; if (dist(b, p) < 2.6) p.sinceVisit = 0; } b.act = Math.max(0, b.act - dt); if (b.sayT > 0) b.sayT -= dt;
     if (this.trips === undefined) this.trips = 3;
     // 看到別的員工偷懶就過去，專程來看玩家時（due）不分心
     if (b.st === 'go' || b.st === 'look' || b.st === 'home') {
       if (!b.due) for (const e of this.staff) if (!e.me && e.state === 'slack' && e.fresh > 1.2 && dist(e, b) < 5 && this.sees(b, STAND_EYE, e, KINDS[e.kind].h, c.fov * 0.7, 5) && this.exposed(e) && this.rng() < dt * 1.4) { b.prey = e; this.go(e.sit ? standPoint(e.seat) : e, 'chase'); break; }
-      if (this.call && b.st !== 'call') { this.call = false; this.go(standPoint(me.seat), 'call'); }
-      if (this.seen && this.sus > 0.4) { b.st = 'stare'; b.timer = 2.4; b.v = 0; }
+      this.answer(); const q = this.players.reduce((a, p) => (p.seen && p.sus > (a ? a.sus : 0.4) ? p : a), null);
+      if (q) { b.who = q; b.st = 'stare'; b.timer = 2.4; b.v = 0; }
     }
     switch (b.st) {
-      case 'sit': b.v = 0; b.timer -= dt; b.head = Math.sin(this.t * 0.9) * 0.6; if (this.call) { this.call = false; this.go(standPoint(me.seat), 'call'); } else if (b.timer <= 0) this.nextPatrol(); break;
+      case 'sit': b.v = 0; b.timer -= dt; b.head = Math.sin(this.t * 0.9) * 0.6; if (!this.answer() && b.timer <= 0) this.nextPatrol(); break;
       case 'go': b.head = Math.sin(this.t * 1.7) * 0.45;
         if (c.turn && !b.spun && b.path && b.path.length && this.rng() < dt * c.turn * 0.22) { b.st = 'spin'; b.timer = 1.1; b.back = wrap(b.yaw + Math.PI); b.v = 0; b.head = 0; b.spun = true; break; }
         if (this.follow(b, dt, c.walk)) { b.st = 'look'; b.timer = this.rand(0.9, 2); b.spun = false; } break;
@@ -231,56 +240,67 @@ export class Sim {
       case 'home': b.head = Math.sin(this.t * 1.7) * 0.4; if (this.follow(b, dt, c.walk)) { const s = seatById.boss; Object.assign(b, { x: s.sx, z: s.sz, yaw: s.yaw, st: 'sit', v: 0, timer: this.rand(...c.rest) }); } break;
       case 'chase': { const e = b.prey; b.head = 0; if (e.state !== 'slack' && e.state !== 'hide') { b.st = 'look'; b.timer = 1; break; } const end = this.follow(b, dt, 2.35); if (dist(b, e) < 1.35 || end) { b.v = 0; if (dist(b, e) < 2) { b.yaw = Math.atan2(e.x - b.x, e.z - b.z); e.caught++; this.emit('npc', { id: e.id, kind: e.kind }); this.talk(b, YELL, 1.5); this.talk(e, SAY[e.kind], 1.9, 1.3); this.scold(e, 3.4, 20); b.st = 'scold'; b.timer = 3.4; b.act = 3.4; } else { b.st = 'look'; b.timer = 1; } } break; }
       case 'scold': b.v = 0; b.timer -= dt; turn(b, Math.atan2(b.prey.x - b.x, b.prey.z - b.z), 8 * dt); if (b.timer <= 0) { b.st = 'look'; b.timer = 0.6; } break;
-      case 'stare': b.v = 0; b.head = 0; turn(b, Math.atan2(me.x - b.x, me.z - b.z), 6 * dt); b.timer -= dt; if (b.timer <= 0 && this.sus < 0.4 && !this.rise) this.nextPatrol(); break; // 還在他面前摸就不走
-      case 'call': b.head = 0; if (this.follow(b, dt, 2.3)) { b.yaw = Math.atan2(me.seat.sx - b.x, me.seat.sz - b.z); if (me.sit && me.state === 'work') { this.work = Math.max(this.work, 38); this.emit('lecture'); b.st = 'lecture'; b.timer = 2.6; b.act = 2.6; } else this.strike(me.sit ? '' : 'away'); } break;
+      case 'stare': b.v = 0; b.head = 0; turn(b, Math.atan2(me.x - b.x, me.z - b.z), 6 * dt); b.timer -= dt; if (b.timer <= 0 && (!me || (me.sus < 0.4 && !me.rise))) this.nextPatrol(); break; // 還在他面前摸就不走
+      case 'call': b.head = 0; if (this.follow(b, dt, 2.3)) { b.yaw = Math.atan2(me.seat.sx - b.x, me.seat.sz - b.z); if (me.sit && me.state === 'work') { me.work = Math.max(me.work, 38); this.emit('lecture', { who: me.id }); b.st = 'lecture'; b.timer = 2.6; b.act = 2.6; } else this.strike(me.sit ? '' : 'away', me); } break;
       case 'lecture': b.v = 0; b.timer -= dt; if (b.timer <= 0) this.nextPatrol(); break;
       case 'caught': b.v = 0; b.timer -= dt; turn(b, Math.atan2(me.x - b.x, me.z - b.z), 9 * dt); if (b.timer <= 0) { this.trips = 0; b.st = 'stare'; b.timer = FEEL.glare; b.soft = true; } break;
     }
   }
-  strike(why) {
-    const b = this.boss, me = this.me; this.talk(b, YELL, 1.6); this.talk(me, SAY[why === 'away' ? 'away' : me.kind] || SAY.away, 2, 0.7); this.strikes++; me.caught++; this.sus = 0; this.lock = 2.4; me.state = 'scold'; me.kind = null; b.st = 'caught'; b.timer = 2.4; b.act = 2.4; b.v = 0; this.work = Math.max(this.work, 40); this.call = false; this.sinceVisit = -6;
-    this.log.push({ id: me.id, t: this.t }); this.emit('strike', { why, n: this.strikes }); if (this.strikes >= 3) this.finish(false, 'strikes');
+  strike(why, me) {
+    const b = this.boss; b.who = me; this.talk(b, YELL, 1.6); this.talk(me, SAY[why === 'away' ? 'away' : me.kind] || SAY.away, 2, 0.7); me.strikes++; me.caught++; me.sus = 0; me.lock = 2.4; me.state = 'scold'; me.kind = null; b.st = 'caught'; b.timer = 2.4; b.act = 2.4; b.v = 0; me.work = Math.max(me.work, 40); me.call = false; me.sinceVisit = -6;
+    this.log.push({ id: me.id, t: this.t }); this.emit('strike', { why, n: me.strikes, who: me.id }); if (me.strikes >= 3) this.out(me);
   }
 
+  out() { this.finish(false, 'strikes'); } // 滿三張警告
+
   // ── 玩家當員工 ──
-  findCtx() {
-    const me = this.me; if (me.sit) return null; let best = null, bd = 1e9;
+  findCtx(me) {
+    if (me.sit) return null; let best = null, bd = 1e9;
     const put = (o, d) => { if (d < bd) { bd = d; best = o; } };
     const ds = Math.hypot(me.x - me.seat.sx, me.z - me.seat.sz); if (ds < 1.15) put({ kind: 'sit', n: '坐下' }, ds - 0.4);
     for (const s of SPOTS) { const d = dist(me, s); if (d < 0.75 && !this.staff.some((o) => o !== me && !o.sit && dist(o, s) < 0.5)) put({ kind: s.kind, n: KINDS[s.kind].n, x: s.x, z: s.z, yaw: s.yaw }, d); }
-    for (const s of SEATS) if (s.vacant) { const d = Math.hypot(me.x - s.sx, me.z - s.sz); if (d < 1) put({ kind: 'nap', n: '躲起來睡', x: s.sx, z: s.sz, yaw: s.yaw, sit: true }, d); }
+    for (const s of SEATS) if (s.vacant) { const d = Math.hypot(me.x - s.sx, me.z - s.sz); if (d < 1 && !this.staff.some((o) => o !== me && o.sit && o.x === s.sx && o.z === s.sz)) put({ kind: 'nap', n: '躲起來睡', x: s.sx, z: s.sz, yaw: s.yaw, sit: true }, d); }
     for (const e of this.staff) if (!e.me && e.sit && e.state !== 'scold') { const d = dist(me, e); if (d < 1.15) put({ kind: 'chat', n: '聊天', look: e, who: e.id }, d + 0.1); }
     return best;
   }
-  stepMe(dt, input) {
-    const me = this.me, b = this.boss, c = this.cfg; me.head *= 1 - Math.min(1, dt * 6);
-    if (this.lock > 0) { this.lock -= dt; me.v = 0; if (this.lock <= 0) me.state = 'work'; this.seen = false; return; }
+  stepMe(dt, input, me = this.me) { me.head *= 1 - Math.min(1, dt * 6); if (this.free(dt, me)) { this.control(dt, input, me); this.feel(dt, me); } }
+  // 被罵的時候不能動
+  free(dt, me) { if (me.lock <= 0) return true; me.lock -= dt; me.v = 0; if (me.lock <= 0) me.state = 'work'; me.seen = false; return false; }
+  // 操作：起身、坐下、摸魚、走路
+  control(dt, input, me) {
     const mv = Math.hypot(input.mx || 0, input.mz || 0); let want = null, ctx = null;
-    if (me.sit && !this.ctxOn) {
-      this.standT = mv > 0.45 ? this.standT + dt : 0; if (this.standT > 0.22) { this.standT = 0; me.sit = false; Object.assign(me, standPoint(me.seat)); me.state = 'work'; me.kind = null; this.emit('stand'); }
+    if (me.sit && !me.ctxOn) {
+      me.standT = mv > 0.45 ? me.standT + dt : 0; if (me.standT > 0.22) { me.standT = 0; me.sit = false; Object.assign(me, standPoint(me.seat)); me.state = 'work'; me.kind = null; this.emit('stand'); }
       else if (input.hold && SEAT_KINDS.includes(input.hold)) want = input.hold;
-    } else if (!this.ctxOn) { ctx = this.ctx = this.findCtx(); if (input.ctx && ctx) { if (ctx.kind === 'sit') { this.sitDown(me); me.state = 'work'; this.emit('sit'); input.ctx = false; this.ctx = null; } else { this.ctxOn = ctx; this.from = { x: me.x, z: me.z }; } } }
-    if (this.ctxOn) { ctx = this.ctxOn; if (!input.ctx) { if (ctx.sit) { me.sit = false; Object.assign(me, this.from); } this.ctxOn = null; } else { want = ctx.kind; if (ctx.x !== undefined) { me.x = ctx.x; me.z = ctx.z; me.yaw = ctx.yaw; } if (ctx.look) turn(me, Math.atan2(ctx.look.x - me.x, ctx.look.z - me.z), 9 * dt); me.sit = !!ctx.sit; me.v = 0; } }
+    } else if (!me.ctxOn) { ctx = me.ctx = this.findCtx(me); if (input.ctx && ctx) { if (ctx.kind === 'sit') { this.sitDown(me); me.state = 'work'; this.emit('sit'); input.ctx = false; me.ctx = null; } else { me.ctxOn = ctx; me.from = { x: me.x, z: me.z }; } } }
+    if (me.ctxOn) { ctx = me.ctxOn; if (!input.ctx) { if (ctx.sit) { me.sit = false; Object.assign(me, me.from); } me.ctxOn = null; } else { want = ctx.kind; if (ctx.x !== undefined) { me.x = ctx.x; me.z = ctx.z; me.yaw = ctx.yaw; } if (ctx.look) turn(me, Math.atan2(ctx.look.x - me.x, ctx.look.z - me.z), 9 * dt); me.sit = !!ctx.sit; me.v = 0; } }
     if (want) { if (me.kind !== want || me.state !== 'slack') { me.state = 'slack'; me.kind = want; this.emit('slack', { kind: want }); } }
     else if (me.state === 'slack') { me.state = 'hide'; me.timer = KINDS[me.kind].hide * FEEL.hide; }
     if (me.state === 'hide') { me.timer -= dt; if (me.timer <= 0) { me.state = 'work'; me.kind = null; } }
-    const slacking = me.state === 'slack' || me.state === 'hide', atDesk = me.sit && !this.ctxOn;
-    if (!me.sit && !this.ctxOn && me.state !== 'hide') { this.move(me, input, dt, 2.35, me.seat.id); } else if (atDesk) me.v = 0;
-    this.awayT = atDesk ? 0 : this.awayT + dt;
+    if (!me.sit && !me.ctxOn && me.state !== 'hide') { this.move(me, input, dt, 2.35, me.seat.id); } else if (me.sit && !me.ctxOn) me.v = 0;
+  }
+  // 感受：摸魚值、工作進度、老闆有沒有起疑
+  feel(dt, me) {
+    const b = this.boss, c = this.cfg, slacking = me.state === 'slack' || me.state === 'hide', atDesk = me.sit && !me.ctxOn, F = me.tired;
+    me.awayT = atDesk ? 0 : me.awayT + dt;
     // 摸魚值與工作進度
-    for (const k in this.fresh) if (k !== me.kind) this.fresh[k] = Math.min(1, this.fresh[k] + FEEL.rest * dt);
-    if (me.state === 'slack') { const k = me.kind, f = this.fresh[k] ?? 1; const g = KINDS[k].fun * f * dt; this.fun += g; this.funBy[k] = (this.funBy[k] || 0) + g; const w = SEAT_KINDS.includes(k) ? FEEL : FEEL.away; this.fresh[k] = Math.max(w.stale, f - w.tire * dt); }
-    this.work = clamp(this.work + (atDesk && !slacking ? WORK.up : -WORK.down) * dt, 0, 100);
-    if (this.work <= 0 && !this.call && !['call', 'lecture', 'caught'].includes(b.st)) { this.call = true; this.work = 12; this.emit('call'); }
+    for (const k in F) if (k !== me.kind) F[k] = Math.min(1, F[k] + FEEL.rest * dt);
+    if (me.state === 'slack') { const k = me.kind, f = F[k] ?? 1; const g = KINDS[k].fun * f * dt; me.fun += g; me.funBy[k] = (me.funBy[k] || 0) + g; const w = SEAT_KINDS.includes(k) ? FEEL : FEEL.away; F[k] = Math.max(w.stale, f - w.tire * dt); }
+    me.work = clamp(me.work + (atDesk && !slacking ? WORK.up : -WORK.down) * dt, 0, 100);
+    if (me.work <= 0 && !me.call && !['call', 'lecture', 'caught'].includes(b.st)) this.idle(me);
     // 老闆起疑
     const busy = b.st === 'scold' || b.st === 'caught' || b.st === 'lecture';
     const h = slacking ? KINDS[me.kind].h : me.sit ? SIT_EYE : STAND_EYE;
-    this.seen = !busy && this.sees(b, this.bossEye(), me, h, c.fov, 9); const d = dist(b, me); let up = 0;
-    if (this.seen) { if (slacking && this.exposed(me)) up = c.r * (0.35 + 1.9 * (1 - d / 9) ** 1.5) * (b.st === 'sit' ? FEEL.desk : b.soft ? FEEL.soft : 1); else if (!atDesk && this.awayT > 9) up = 0.13 * c.r; }
-    this.rise = up > 0; this.sus = up ? this.sus + up * dt : Math.max(0, this.sus - (this.seen ? FEEL.calmSeen : FEEL.calm) * dt);
-    if (this.sus >= 1) this.strike('seen');
+    me.seen = !busy && this.sees(b, this.bossEye(), me, h, c.fov || 62, 9); const d = dist(b, me), r = c.r || 0.8; let up = 0; // 真人老闆沒有設定視野，用一般的
+    if (me.seen) { if (slacking && this.exposed(me)) up = r * (0.35 + 1.9 * (1 - d / 9) ** 1.5) * (b.st === 'sit' ? FEEL.desk : b.soft ? FEEL.soft : 1); else if (!atDesk && me.awayT > 9) up = 0.13 * r; }
+    me.rise = up > 0; me.sus = up ? me.sus + up * dt : Math.max(0, me.sus - (me.seen ? FEEL.calmSeen : FEEL.calm) * dt);
+    if (me.sus >= 1) this.busted(me);
     // 同事打暗號
-    this.coughCd = (this.coughCd || 0) - dt;
-    if (slacking && d < 5 && b.v > 0.4 && this.coughCd <= 0) { const o = this.staff.find((e) => !e.me && e.sit && e.state === 'work' && dist(e, me) < 3.2 && this.staffSeesBoss(e, 5)); if (o) { this.coughCd = 9; o.coughT = 1.2; if (this.rng() < 0.65) this.emit('cough', { id: o.id, warn: true }); } }
+    me.coughCd -= dt;
+    if (slacking && d < 5 && b.v > 0.4 && me.coughCd <= 0) { const o = this.staff.find((e) => !e.me && e.sit && e.state === 'work' && dist(e, me) < 3.2 && this.staffSeesBoss(e, 5)); if (o) { me.coughCd = 9; o.coughT = 1.2; if (this.rng() < 0.65) this.emit('cough', { id: o.id, warn: true, who: me.id }); } }
   }
+  idle(me) { me.call = true; me.work = 12; this.emit('call', { who: me.id }); } // 工作沒進度
+  busted(me) { this.strike('seen', me); } // 起疑滿了
 }
+// 單人模式只有一個玩家，畫面直接從 sim 讀他的狀態
+for (const [k, f] of Object.entries({ sus: 'sus', fun: 'fun', work: 'work', fresh: 'tired', strikes: 'strikes', awayT: 'awayT', seen: 'seen', ctx: 'ctx', ctxOn: 'ctxOn', funBy: 'funBy', rise: 'rise' })) Object.defineProperty(Sim.prototype, k, { get() { return this.me[f]; }, set(v) { this.me[f] = v; } });

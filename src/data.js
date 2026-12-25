@@ -41,6 +41,10 @@ export const favDefault = (id) => SEAT_KINDS[2 * (((id / 100) | 0) + (id % 100))
 // 離開座位：roam 偷懶時改去泡咖啡或看風景的機率、out 同時最多幾人、print 隔幾秒有人去影印
 export const AWAY = { roam: 0.24, out: 2, print: [7, 13] };
 
+// 連線：len 一場幾秒、quota 摸魚值至少要多少才排名次、wait 老闆按下「抓」到判定的秒數、mercy 剛放開幾秒內不算被抓也不算冤枉（補網路延遲）
+// sorry 老闆冤枉人要道歉幾秒、calm 電腦老闆起疑速度的倍率、crowd 每多一個真人，電腦老闆專程去看同一個人的間隔加長幾成、fewer 真人當老闆時每多一個真人員工，同時偷懶的電腦同事少幾個（最少留兩個）、days 真人當老闆時的三種難度是星期幾
+export const LIVE = { len: 120, quota: 50, wait: 0.2, mercy: 0.55, sorry: 2.4, calm: 1, crowd: 0.12, fewer: 0.6, days: [0, 2, 4] };
+
 // 薪水：每個人的日薪、被抓一次扣多少
 export const PAY = { day: 1000, cut: 100 };
 
@@ -58,6 +62,7 @@ export const SAY = {
   away: ['我去廁所', '去拿影印', '剛剛去開會'],
 };
 export const OOPS = ['冤枉啊', '我在上班耶', '我在趕報表', '這是正事'];
+export const SORRY = ['抱歉抱歉', '是我看錯了', '你忙你忙', '當我沒來過'];
 export const YELL = ['在忙什麼', '很閒嗎', '我看到了', '收起來', '扣你薪水'];
 // 看不到人時聽到的聲音
 export const HEAR = { phone: '叮咚', snack: '喀滋喀滋', shop: '嘿嘿', video: '噗哧', nap: '呼嚕呼嚕', chat: '嘻嘻', dessert: '好吃', coffee: '咕嚕咕嚕', gaze: '哈啊' };

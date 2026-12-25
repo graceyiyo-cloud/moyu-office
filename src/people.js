@@ -108,8 +108,8 @@ export class Person {
   update(dt, e, o = {}) {
     this.t += dt; const t = this.t; let name, face = 'work', kind = e.state === 'slack' ? e.kind : null, sit = e.sit;
     if (this.boss) {
-      sit = e.st === 'sit'; const mad = ['scold', 'caught', 'chase', 'call', 'stare', 'lecture'].includes(e.st); face = mad || (e.act > 0.3) ? 'bossAngry' : 'boss';
-      name = e.act > 0 && e.st === 'play' ? 'grab' : e.act > 0 ? 'wag' : sit ? 'type' : e.crouch ? 'sneak' : e.v > 0.15 ? 'walk' : 'proud';
+      sit = e.st === 'sit'; const mad = ['scold', 'caught', 'chase', 'call', 'stare', 'lecture'].includes(e.st); face = mad || (e.act > 0.3 && !(e.sorry > 0)) ? 'bossAngry' : 'boss';
+      name = e.sorry > 0 ? 'scold' : e.act > 0 && e.st === 'play' ? 'grab' : e.act > 0 ? 'wag' : sit ? 'type' : e.crouch ? 'sneak' : e.v > 0.15 ? 'walk' : 'proud';
     } else if (kind) { name = KIND_POSE[kind]; face = kind === 'nap' ? 'sleep' : 'fun'; }
     else if (e.state === 'hide') { name = sit ? 'hide' : 'stand'; face = 'shock'; }
     else if (e.state === 'scold') { name = 'scold'; face = 'sad'; }

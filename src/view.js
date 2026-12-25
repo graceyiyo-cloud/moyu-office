@@ -42,7 +42,7 @@ export class View {
   frame(dt, sim, o) { // o: {demo, input, zoom}
     const g = this.rig, me = sim.me, b = sim.boss, staffMode = sim.mode === 'staff'; this.time = (this.time || 0) + dt;
     // 人物與螢幕
-    for (const e of sim.staff) { const p = this.people[e.id]; p.update(dt, e, o.party && e.state !== 'back' ? { pose: 'cheer', face: 'fun' } : {}); const m = this.W.screens[e.id], k = this.dark > 0.5 ? 'off' : e.state === 'slack' && (e.kind === 'shop' || e.kind === 'video') && e.sit && !(e.me && !sim.me.sit) ? e.kind : WORK_SCREENS[hash(e.id) % 3]; if (m.material !== SCREENS[k]) m.material = SCREENS[k]; }
+    for (const e of sim.staff) { const p = this.people[e.id]; p.update(dt, e, o.party && e.state !== 'back' ? { pose: 'cheer', face: 'fun' } : {}); const m = this.W.screens[e.id], k = this.dark > 0.5 ? 'off' : e.state === 'slack' && (e.kind === 'shop' || e.kind === 'video') && e.sit ? e.kind : WORK_SCREENS[hash(e.id) % 3]; if (m.material !== SCREENS[k]) m.material = SCREENS[k]; }
     this.people.boss.update(dt, b); const pm = this.people[staffMode ? me.id : 'boss'];
     // 鏡頭
     const fp = this.fps && !o.demo; g.fp += ((fp ? 1 : 0) - g.fp) * Math.min(1, dt * 8); if (fp && g.fp > 0.995) g.fp = 1; if (!fp && g.fp < 0.005) g.fp = 0;
@@ -102,11 +102,11 @@ export class View {
     };
     for (const e of sim.staff) {
       let bub = null, pr = 0, cls = '', nm = false; const d = dist(e, me);
-      if (e.coughT > 0) { bub = '!咳咳'; cls = 'say'; } else if (e.sayT > 0 && e.sayT <= e.sayMax && !o.demo) { bub = `!${e.say}`; cls = e.huff > 0 ? 'say bad' : 'say'; } else if (e.state === 'hide') { bub = '!！'; cls = 'pop'; }
+      if (e.coughT > 0) { bub = '!咳咳'; cls = 'say'; } else if (e.sayT > 0 && e.sayT <= e.sayMax && !o.demo) { bub = `!${e.say}`; cls = e.huff > 0 ? 'say bad' : 'say'; } else if (e.state === 'hide' && (!sim.live || e === me || d < 5)) { bub = '!！'; cls = 'pop'; } // 連線時離得遠就看不出誰剛收手
       else if (e.state === 'slack' && e.kind) { if (o.demo) bub = e.kind; else if (staffMode) { if (e === me) { bub = e.kind; cls = 'me'; } else if (d < 6) { bub = e.kind; cls = 'dim'; } } else if (d < 9 && (d < 1.9 || sim.exposed(e))) { bub = e.kind; pr = Math.min(1, e.aware); cls = pr > 0.6 ? 'hot' : ''; } }
-      if (!o.demo) nm = staffMode ? e !== me && d < 2.6 : e === sim.target || d < 2.7; if (e.me && staffMode) nm = false; put(e.id, e, bub, pr, nm, cls);
+      if (!o.demo) nm = staffMode ? e !== me && d < 2.6 : e === sim.target || d < 2.7; if (e === me && staffMode) nm = false; put(e.id, e, bub, pr, nm, cls);
     }
-    let bb = null, cls = ''; if (staffMode && !o.demo) { if (b.sayT > 0 && b.sayT <= b.sayMax) { bb = `!${b.say}`; cls = 'say bad'; } else if (b.st === 'lecture') { bb = '!進度呢'; cls = 'say bad'; } else if (b.st === 'stare') { bb = '!？'; cls = 'pop'; } else if (b.st === 'call') { bb = '!找你'; cls = 'say bad'; } } put('boss', b, bb, 0, staffMode && !o.demo, cls);
+    let bb = null, cls = ''; if (staffMode && !o.demo) { if (b.sayT > 0 && b.sayT <= b.sayMax) { bb = `!${b.say}`; cls = 'say bad'; } else if (b.st === 'lecture') { bb = '!進度呢'; cls = 'say bad'; } else if (b.st === 'stare') { bb = '!？'; cls = 'pop'; } else if (b.st === 'call') { bb = sim.live && b.who !== me ? '!找人' : '!找你'; cls = 'say bad'; } } put('boss', b, bb, 0, staffMode && !o.demo, cls);
   }
   adapt(dt) { // 太卡時降低解析度
     if (document.hidden || dt > 0.2) return; this.avg = (this.avg || 0.016) * 0.97 + dt * 0.03; if (this.avg > 0.027 && this.dpr > 1) { this.slow += dt; if (this.slow > 2.5) { this.dpr = Math.max(1, this.dpr - 0.35); this.slow = 0; this.avg = 0.016; this.resize(); } } else this.slow = 0;

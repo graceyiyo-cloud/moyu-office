@@ -1,4 +1,4 @@
-// 難度與規則檢查。node test/sim.test.js [human1|human2|boss|staff|worker|rules|trips|names|looks]，不指定就同時跑全部。
+// 難度與規則檢查。node test/sim.test.js [human1|human2|boss|staff|worker|rules|trips|names|looks|live1|live2]，不指定就同時跑全部。
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { Sim } from '../src/sim.js';
@@ -15,7 +15,7 @@ const page = () => { const mem = {}; globalThis.localStorage = { getItem: (k) =>
 
 if (!part) {
   const f = fileURLToPath(import.meta.url);
-  const codes = await Promise.all(['human1', 'human2', 'boss', 'staff', 'worker', 'rules', 'trips', 'names', 'looks'].map((p) => new Promise((res) => { let o = ''; const c = spawn(process.execPath, [f, p]); c.stdout.on('data', (d) => { o += d; }); c.stderr.on('data', (d) => { o += d; }); c.on('close', (x) => { console.log(o.trimEnd()); res(x); }); })));
+  const codes = await Promise.all(['human1', 'human2', 'boss', 'staff', 'worker', 'rules', 'trips', 'names', 'looks', 'live1', 'live2'].map((p) => new Promise((res) => { let o = ''; const c = spawn(process.execPath, [f, p]); c.stdout.on('data', (d) => { o += d; }); c.stderr.on('data', (d) => { o += d; }); c.on('close', (x) => { console.log(o.trimEnd()); res(x); }); })));
   bad = codes.filter(Boolean).length; console.log(bad ? `失敗 ${bad} 段` : '全部通過');
 }
 if (part === 'human1' || part === 'human2') { console.log('當老闆（擬真玩家，只靠畫面和聲音）：抓到 冤枉（過關率）熟練／普通／隨興');
@@ -95,5 +95,29 @@ if (part === 'looks') { // 髮型和老闆的衣服：名稱不重複、選單�
     for (const [n, f] of Object.entries({ 外套: (b) => S.jacket(b, m), 小腿: (b) => S.shin(b, m), 大腿: S.thigh, 上臂: S.upperArm, 前臂: (b) => S.foreArm(b, skin, true) })) { const d = reach(f); ok(d > 0.05 && d < 0.5, `老闆的${n}（${m ? '男' : '女'}）畫不出來或頂點跑掉（${d}）`); }
   }
   console.log(`外觀：${H.length} 種髮型男女都畫得出來，名稱不重複，舊存檔的髮型不變，老闆的西裝正常`);
+}
+if (part === 'live1' || part === 'live2') { // 連線：假的網路（延遲、塞車），每台手機看到的要和開房的人一樣
+  const { match } = await import('./net.js'), { Live, Mirror, board } = await import('../src/live.js'), { LIVE, SORRY } = await import('../src/data.js'), human = part === 'live2', dot = 1 / 30, rows = [];
+  const pickOf = (n, g) => [...seats].sort((a, b) => ((+a * 7919 + g * 131) % 997) - ((+b * 7919 + g * 131) % 997)).slice(0, n);
+  for (const level of [0, 1, 2]) {
+    const hit = [], fun = [], near = [], big = []; for (let g = 0; g < 8; g++) {
+      const n = [2, 4, 8, 14][g % 4], o = pickOf(n, g), crew = !human ? o : g % 2 ? ['boss', ...o.slice(1)] : [o[0], 'boss', ...o.slice(2)]; let off = 0, all = 0, wide = 0;
+      const { host, far, stat } = match({ crew, level, seed: g * 77 + level, lag: 0.08 + (g % 3) * 0.05, each: (h, fs, t) => { if (t < 2) return; for (const f of fs) for (const e of h.staff) { const m = f.m.byId[e.id]; if (m === f.m.me) continue; all++; if (m.state !== e.state) off++; wide = Math.max(wide, dist(m, e)); } } });
+      ok(off / all < 0.06, `${n} 人：手機上的狀態和開房的人差太多（${pct([off / all])}）`); ok(wide < 3, `${n} 人：有人的位置差了 ${wide.toFixed(1)} 公尺`); const b = JSON.stringify(host.board()); ok(far.every((f) => JSON.stringify(f.m.board()) === b && JSON.stringify(f.m.payroll()) === JSON.stringify(host.payroll()) && f.m.over?.win), `${n} 人：每台手機的名次不一樣`);
+      ok(far.every((f) => f.id === 'boss' || Math.abs(f.m.me.fun - host.byId[f.id].fun) < 6), `${n} 人：自己手機上的摸魚值和結算差太多`); ok(host.humans.length === n && host.staff.filter((e) => e.me).length === n - +human, `${n} 人：真人數不對`); for (const p of host.players) { hit.push(p.caught); fun.push(p.fun); } near.push(stat.near); big.push(stat.bytes / stat.casts);
+      const p = host.payroll(); ok(p.reduce((s, r) => s + (PAY.day - r.pay) / PAY.cut * r.ids.length, 0) === host.staff.reduce((s, e) => s + Math.min(10, e.caught), 0), '連線的扣薪和被抓次數對不上'); if (human) ok(host.caught > 4, `真人老闆只抓到 ${host.caught} 個`);
+    }
+    ok(avg(hit) < 3.2, `難度 ${level + 1} 太難，平均被抓 ${avg(hit).toFixed(1)} 次`); ok(avg(fun) > LIVE.quota * 2 && Math.min(...fun) > LIVE.quota, `難度 ${level + 1} 有人摸不滿基本量（${Math.round(Math.min(...fun))}）`); ok(Math.max(...big) < 400, `一格畫面 ${Math.round(Math.max(...big))} 字，太大`); rows.push(`${avg(hit).toFixed(1)} 次・摸魚 ${Math.round(avg(fun))}`); if (human && !level) ok(avg(near) > 0, '沒有出現「收得好快」');
+  }
+  if (!human) { // 規則
+    const L = (o) => new Live({ me: '305', crew: ['305'], level: 0, seed: 5, ...o }), run2 = (h, s, f) => { for (let i = 0; i < s * 30; i++) { f?.(h); h.step(dot, {}); h.events.length = 0; } };
+    let h = L({ crew: ['305', '111'] }); const at = (e, o = {}) => { e.net = { x: e.seat.sx, z: e.seat.sz, yaw: e.seat.yaw, sit: true, desk: true, state: 'work', kind: null, t: h.t, ...o }; }; run2(h, 6, () => at(h.byId['111'], { state: 'slack', kind: 'phone' })); const had = h.byId['111'].fun; ok(had > 5, '別人摸魚沒有加分'); h.crew(['305']); ok(!h.byId['111'].me, '離開的人沒有換電腦坐'); run2(h, 20); ok(h.byId['111'].sit || h.byId['111'].state !== 'work', '換電腦坐之後卡住'); h.crew(['305', '111']); ok(h.byId['111'].me && h.byId['111'].fun >= had && h.byId['111'].sit, '斷線回來沒有接著算'); run2(h, 1, () => at(h.byId['111'], { state: 'slack', kind: 'phone' })); const f0 = h.byId['111'].fun; run2(h, 8); ok(h.byId['111'].state === 'work' && h.byId['111'].fun < f0 + 14, '斷線的人還一直摸魚');
+    h = L({ crew: ['305', '111', 'boss'] }); ok(h.hunt && h.boss.st === 'play', '真人沒有當上老闆'); const go = (e, st, was) => { h.boss.act = 0; h.jury = []; e.lock = 0; at(e, { state: was, kind: was === 'work' ? null : 'phone' }); run2(h, 0.7, () => at(e, { state: was, kind: was === 'work' ? null : 'phone' })); const c = e.caught, w = h.wrong; let nr = 0; h.judge(e); for (let i = 0; i < 12; i++) { at(e, { state: st, kind: st === 'work' ? null : 'phone' }); h.step(dot, {}); nr += h.events.filter((x) => x.t === 'near').length; h.events.length = 0; } return [e.caught - c, h.wrong - w, nr].join(); };
+    const q = h.byId['111']; ok(go(q, 'slack', 'slack') === '1,0,0', '摸魚被抓沒有算'); run2(h, 3); ok(go(q, 'work', 'slack') === '0,0,1', '剛放開應該算收得快'); run2(h, 3); ok(go(q, 'work', 'work') === '0,1,0' && h.boss.sorry > 0 && !h.over, '認真工作被抓應該算冤枉，老闆要道歉'); for (let i = 0; i < 6; i++) { run2(h, 3); go(q, 'slack', 'slack'); } ok(q.caught === 7 && !h.over, '連線時不該出局'); h.crew(['305', '111']); ok(!h.hunt, '老闆離開後沒有換電腦當'); run2(h, 20); ok(h.boss.st !== 'play' && Number.isFinite(h.boss.x), '換電腦當老闆後不會動'); h.crew(['305', '111', 'boss']); ok(h.hunt && h.boss.st === 'play', '老闆回來沒有接手');
+    h = L({ crew: ['305', '111', 'boss'] }); run2(h, 40, () => at(h.byId['111'], { state: 'slack', kind: 'phone' })); ok(h.byId['111'].work > 0, '真人老闆時工作條卡在 0'); for (const s of ['', 'x', '!!!!!!!', '_'.repeat(50), '中文亂碼測試一二三']) { h.feed('111', s); h.feed('boss', s); h.feed('999', s); } run2(h, 1); ok([h.boss, ...h.staff].every((e) => Number.isFinite(e.x + e.z + e.yaw)), '亂傳的資料讓位置壞掉');
+    const m = new Mirror({ me: '111', hunt: true, level: 0 }), s = h.snap(); m.feed(s); m.feed(s); m.feed('亂碼|'); m.step(dot, {}); ok(m.snaps.length >= 1 && !/[^\x20-\x7e]/.test(s.split('|')[0]), '畫面格式不對'); ok(board([{ id: 'a', fun: 10, caught: 0 }, { id: 'b', fun: 90, caught: 1 }, { id: 'c', fun: 80, caught: 0 }, { id: 'd', fun: 99, caught: 0 }]).map((x) => x.id + x.rank).join() === 'd1,c2,b3,a0', '名次規則不對'); for (const t of SORRY) ok(t.length <= 8, `台詞太長：${t}`);
+    for (const l of [0, 1, 2]) for (const x of [false, true]) { const y = new Live({ me: x ? 'boss' : '305', crew: x ? ['boss'] : ['305'], level: l, seed: 9 }); while (!y.over) { y.step(dot, {}); y.events.length = 0; } ok(x || (y.me.caught === 0 && y.board()[0].rank === 0), '整場不摸魚不該有名次'); }
+  }
+  console.log(`連線（${human ? '真人' : '電腦'}老闆，2～14 人）：平均被抓 ${rows.join('／')}；每台手機的名次一致${human ? '' : '，斷線、換人、冤枉、收得快、亂傳資料都正常'}`);
 }
 process.exit(bad ? 1 : 0);

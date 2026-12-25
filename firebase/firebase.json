@@ -1,0 +1,4 @@
+{
+  "database": { "rules": "rules.json" },
+  "auth": { "providers": { "anonymous": true } }
+}
