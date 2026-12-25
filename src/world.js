@@ -92,13 +92,15 @@ export function buildWorld(scene) {
   { const x = (CABINETS[2].x0 + CABINETS[2].x1) / 2; plant(b, x, CAB_H, -1.4, 1.6); b.rbox(0.3, 0.2, 0.36, 0.02, '#c9a77c', x, CAB_H + 0.1, -4.9, 0.08); for (let k = 0; k < 6; k++) b.box(0.24, 0.3, 0.05, pick(r, BIND), x, CAB_H + 0.15, -3.5 + k * 0.056); b.rbox(0.24, 0.03, 0.32, 0.006, '#fdfcf7', x, CAB_H + 0.02, -2.4, 0.2); }
   // 花籃、賀卡、點心桌
   const cards = []; const basket = (x, z, s, cl, k) => { bouquet(b, r, x, CAB_H, z, s, cl, '#cfc4ae'); b.box(0.008, 0.42 * s, 0.008, '#8aa06d', x, CAB_H + 0.6 * s, z - 0.05); cards.push([x, CAB_H + 0.86 * s, z - 0.05, k]); for (let i = 0; i < 9; i++) b.ball(0.026 * s, '#eab53a', x + 0.2 * s + Math.sin(i) * 0.03, CAB_H + (0.3 - i * 0.026) * s, z + 0.13 * s + (i % 3) * 0.03, [1, 0.7, 1], 0); };
-  basket(-1.15, 0, 1.25, FL[1], 0); basket(-0.15, 0, 1.15, FL[2], 1); basket(-5.7, 0, 1.2, FL[1], 1);
+  const CZ = (CABINETS[0].z0 + CABINETS[0].z1) / 2; basket(-1.15, CZ, 1.25, FL[1], 0); basket(-0.15, CZ, 1.15, FL[2], 1); basket(-5.7, CZ, 1.2, FL[1], 1);
+  b.at(0, 0, CZ, 0, () => {
   b.rbox(1.95, 0.02, 0.62, 0.006, '#cdb294', 1.85, CAB_H + 0.012, 0); for (const z of [-0.31, 0.31]) b.box(1.95, 0.34, 0.012, '#c5a987', 1.85, CAB_H - 0.16, z);
   for (let i = 0; i < 4; i++) { const x = 1.12 + i * 0.48; b.cyl(0.17, 0.15, 0.014, '#fffdf7', x, CAB_H + 0.03, 0, 22); for (let k = 0; k < 6; k++) { const a = k * 1.047; if (i % 2) b.rbox(0.055, 0.045, 0.055, 0.016, k % 2 ? '#f3c7d0' : '#fdf3e2', x + Math.sin(a) * 0.09, CAB_H + 0.06, Math.cos(a) * 0.09, a); else { b.cyl(0.03, 0.022, 0.07, '#eef3ef', x + Math.sin(a) * 0.09, CAB_H + 0.07, Math.cos(a) * 0.09, 12); b.ball(0.024, k % 2 ? '#f0a63a' : '#d9574a', x + Math.sin(a) * 0.09, CAB_H + 0.11, Math.cos(a) * 0.09, 1, 0); } } }
   b.rbox(0.5, 0.02, 0.3, 0.01, '#e8dcc6', -7.6, CAB_H + 0.012, 0); for (let k = 0; k < 5; k++) b.box(0.05, 0.3, 0.24, pick(r, ['#8fa58c', '#c98b6b', '#e4d3b0', '#a7a2b5']), -8.6 + k * 0.056, CAB_H + 0.15, 0); plant(b, -6.7, CAB_H, 0, 1.6); b.rbox(0.34, 0.2, 0.3, 0.02, '#c9a77c', -7.6, CAB_H + 0.12, 0);
+  });
   // 柱子（上半段只在第一人稱顯示）
-  const pw = PILLAR.x1 - PILLAR.x0, px = (PILLAR.x0 + PILLAR.x1) / 2; solo(PILLAR, (g) => { g.box(pw, 1.8, 0.7, '#efe7d8', px, 0.9, 0); g.box(pw, 0.012, 0.7, '#c9b99f', px, 1.806, 0); g.box(pw + 0.03, 0.09, 0.73, '#cfc3ad', px, 0.045, 0); g.rbox(0.09, 0.14, 0.02, 0.01, '#fdfbf5', px + 0.1, 1.3, 0.36); });
-  const up = new Bag(); up.box(pw, 1.2, 0.7, '#efe7d8', px, 2.41, 0); add(up.mesh(matte, false), W.fps);
+  const pw = PILLAR.x1 - PILLAR.x0, px = (PILLAR.x0 + PILLAR.x1) / 2; solo(PILLAR, (g) => { g.box(pw, 1.8, 0.7, '#efe7d8', px, 0.9, CZ); g.box(pw, 0.012, 0.7, '#c9b99f', px, 1.806, CZ); g.box(pw + 0.03, 0.09, 0.73, '#cfc3ad', px, 0.045, CZ); g.rbox(0.09, 0.14, 0.02, 0.01, '#fdfbf5', px + 0.1, 1.3, CZ + 0.36); });
+  const up = new Bag(); up.box(pw, 1.2, 0.7, '#efe7d8', px, 2.41, CZ); add(up.mesh(matte, false), W.fps);
   // 茶水台由西到東：垃圾桶兩個、飲水機、茶水櫃、電器櫃、冰箱
   const mid = (c, g, fn) => g.at((c.x0 + c.x1) / 2, 0, (c.z0 + c.z1) / 2, 0, () => fn(c.x1 - c.x0, c.z1 - c.z0, c.h));
   BINS.forEach((c, i) => mid(c, b, (w, d, h) => { const [c0, c1] = [['#a9b99f', '#8fa286'], ['#dcc7a6', '#c4a987']][i]; b.rbox(w - 0.02, h - 0.12, d - 0.02, 0.03, c0, 0, (h - 0.12) / 2, 0); b.rbox(w, 0.13, d, 0.035, c1, 0, h - 0.065, 0); b.rbox(w - 0.14, 0.06, 0.012, 0.005, '#5f5a52', 0, h - 0.07, d / 2); }));
@@ -171,7 +173,7 @@ export function buildWorld(scene) {
     gl.at(x, 0, z, ry, () => { gl.box(len, top - D, 0.012, '#ffffff', len / 2, (top + D) / 2, 0); for (const [a, e] of gate ? [[0, gate[0]], [gate[1], len]] : [[0, len]]) gl.box(e - a, D, 0.012, '#ffffff', (a + e) / 2, D / 2, 0); });
     const fm = matte.clone(), gm = glass.clone(); fm.transparent = true; const f = add(w.mesh(fm, false)), g = add(gl.mesh(gm, false, false)); W.fade.push({ box, mat: fm, min: 0, pane: f }, { box, mat: gm, min: 0, max: glass.opacity, pane: g });
   };
-  const BL = Z1 - BZ, BW = X1 - BX; pane(PANES.w, BX, BZ, -Math.PI / 2, BL, [0.03, BALC.gate[0] - BZ, BALC.gate[1] - BZ, 2.65, 3.85], BALC.gate.map((k) => k - BZ)); pane(PANES.n, X1, BZ, Math.PI, BW, [0.04, 1.27, 2.55, 3.82]);
+  const BL = Z1 - BZ, BW = X1 - BX; pane(PANES.w, BX, BZ, -Math.PI / 2, BL, [0.03, BALC.gate[0] - BZ, BALC.gate[1] - BZ, 2.6, 3.5], BALC.gate.map((k) => k - BZ)); pane(PANES.n, X1, BZ, Math.PI, BW, [0.04, 1.27, 2.55, 3.82]);
   // 陽台：地磚、欄杆
   const bt = tex(128, 128, (g) => { g.fillStyle = '#c8b595'; g.fillRect(0, 0, 128, 128); for (let i = 0; i < 900; i++) { g.fillStyle = r() < 0.5 ? 'rgba(255,248,232,.14)' : 'rgba(104,82,56,.1)'; g.fillRect(r() * 128, r() * 128, 2, 2); } g.strokeStyle = 'rgba(96,76,52,.38)'; g.lineWidth = 2; for (const k of [0, 64, 128]) { g.beginPath(); g.moveTo(k, 0); g.lineTo(k, 128); g.moveTo(0, k); g.lineTo(128, k); g.stroke(); } }, [BW / 0.85, BL / 0.85]);
   const bf = add(new THREE.Mesh(new THREE.PlaneGeometry(BW, BL), new THREE.MeshStandardMaterial({ map: bt, roughness: 0.95 }))); bf.rotation.x = -Math.PI / 2; bf.position.set(BX + BW / 2, 0.004, BZ + BL / 2); bf.receiveShadow = true;
