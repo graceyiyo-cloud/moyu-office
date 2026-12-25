@@ -1,7 +1,8 @@
 // 辦公室場景
 import * as THREE from 'three';
-import { ROOM, SEATS, DIVIDERS, DIV_H, CABINETS, CAB_H, PILLAR, BINS, COOLER, PANTRY, APPLIANCE, FRIDGE, LOCKERS, SHELF, PLANTS, DOOR, BALC, PANES } from './layout.js';
+import { ROOM, SEATS, DIVIDERS, DIV_H, CABINETS, CAB_H, PILLAR, BINS, COOLER, PANTRY, APPLIANCE, FRIDGE, LOCKERS, PRINTER, COPIER, SHELF, PLANTS, TREE, DOOR, BALC, PANES } from './layout.js';
 import { Bag, matte, satin, tex, seeded } from './build3d.js';
+import { buildStreet } from './street.js';
 
 const C = { oak: '#dcc6a2', oakD: '#c4a87e', cream: '#f1e9da', white: '#faf7f0', wall: '#f3ecdf', black: '#2b2927', steel: '#b9b3a7', ink: '#4b423b', green: '#7f9a72', greenD: '#5f7f5c', pink: '#e79aae', gold: '#c9a24e' };
 const pick = (r, a) => a[(r() * a.length) | 0];
@@ -59,6 +60,22 @@ function desk(b, g, s, i) {
   if (s.id === '-') return;
   // 螢幕
   const m = new THREE.Mesh(g, s.vacant ? SCREENS.off : SCREENS.sheet); m.position.set(s.x + Math.cos(s.yaw) * s.mon.x + Math.sin(s.yaw) * 0.204, s.mon.y, s.z - Math.sin(s.yaw) * s.mon.x + Math.cos(s.yaw) * 0.204); m.rotation.y = s.yaw + Math.PI; return m;
+}
+// 影印機：正面朝 +z，n 是幾層紙匣（落地型 4、桌上型 1）
+function copier(b, w, d, n) {
+  const F = d / 2, B = 0.04 + n * 0.135, H = n > 1 ? 0.22 : 0.09, T = B + H, X = w * 0.15, body = '#ece8df', side = '#d9d4c9';
+  b.box(w - 0.05, 0.04, d - 0.05, '#57534f', 0, 0.02, 0); b.rbox(w, B - 0.03, d, 0.018, body, 0, (B + 0.03) / 2, 0); for (let k = 0; k < n; k++) { b.box(w - 0.05, 0.115, 0.014, '#f8f5ee', 0, 0.105 + k * 0.135, F); b.box(0.16, 0.018, 0.02, '#8d8881', 0, 0.135 + k * 0.135, F + 0.004); }
+  b.box(w - 0.02, H + 0.02, 0.1, side, 0, B + H / 2, -F + 0.06); b.box(0.12, H + 0.02, d - 0.03, side, w / 2 - 0.07, B + H / 2, 0); b.box(w - 0.15, 0.012, d - 0.12, '#b7b1a5', -0.05, B + 0.004, 0.03); b.box(0.23, 0.025, 0.3, '#fffdf7', -0.07, B + 0.022, 0.05, 0.07); // 出紙口和剛印好的紙
+  b.rbox(w, 0.09, d, 0.018, body, 0, T + 0.045, 0); b.rbox(w - 0.03, 0.085, d - 0.05, 0.03, '#66625f', 0, T + 0.13, -0.02); b.box(w * 0.42, 0.01, d * 0.5, '#fdfcf8', -w * 0.12, T + 0.19, -0.03, 0, 0, 0.16);
+  b.rbox(0.27, 0.035, 0.14, 0.012, '#57534f', X, T + 0.075, F + 0.05, 0, 0.45); b.box(0.14, 0.008, 0.085, '#a9cbd4', X - 0.04, T + 0.096, F + 0.056, 0, 0.45); b.ball(0.014, '#9dbb8c', X + 0.085, T + 0.092, F + 0.06, 1, 1); // 操作面板
+}
+// 盆栽樹：陶盆、樹幹、一團一團的葉子
+function potted(b, r, x, z) {
+  const V = (a, y, c) => new THREE.Vector3(x + a, y, z + c), stick = (p, q, r0, r1) => { const d = q.clone().sub(p), g = new THREE.CylinderGeometry(r1, r0, d.length(), 9); g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize())); g.translate((p.x + q.x) / 2, (p.y + q.y) / 2, (p.z + q.z) / 2); b.add(g, '#94775e'); };
+  b.cyl(0.27, 0.2, 0.42, '#c79579', x, 0.21, z, 26); b.cyl(0.29, 0.29, 0.07, '#d1a48a', x, 0.42, z, 26); b.cyl(0.25, 0.25, 0.02, '#6f5a4a', x, 0.452, z, 22);
+  const a = V(0, 0.44, 0), m = V(-0.03, 0.86, 0.02), t = V(0.02, 1.16, 0); stick(a, m, 0.045, 0.037); stick(m, t, 0.037, 0.03); for (const [p, q] of [[m, V(-0.26, 1.35, 0.1)], [t, V(0.25, 1.52, 0.07)], [t, V(-0.06, 1.72, -0.14)], [t, V(0.05, 1.5, 0.22)]]) stick(p, q, 0.026, 0.014);
+  const K = [C.green, '#8ba57d', C.greenD, '#98ae86'], blobs = [[0, 1.72, 0, 0.3], [-0.27, 1.5, 0.1, 0.24], [0.27, 1.6, 0.06, 0.24], [0.06, 1.52, 0.25, 0.22], [-0.07, 1.6, -0.24, 0.24], [0.2, 1.8, -0.14, 0.22], [-0.2, 1.82, 0.06, 0.22], [0.03, 2, 0.02, 0.2]];
+  blobs.forEach(([p, y, q, s], i) => { b.ball(s * 0.92, K[i % 3], x + p, y, z + q, [1, 0.88, 1], 2); for (let k = 0; k < 13; k++) { const u = 1 - (k + 0.5) / 13 * 1.7, o = Math.sqrt(1 - u * u), h = k * 2.4 + i; b.add(new THREE.SphereGeometry(0.075, 7, 5), K[(r() * 4) | 0], x + p + Math.sin(h) * o * s * 0.95, y + u * s * 0.85, z + q + Math.cos(h) * o * s * 0.95, 0.5 + r() * 0.5, h, 0, [0.62, 0.2, 1.15]); } });
 }
 function chair(b, s, i) {
   const r = seeded(i * 31 + 5), dark = r() < 0.65, c = dark ? '#38342f' : '#a9a7a6', f = dark ? '#2c2926' : '#77757a';
@@ -128,9 +145,10 @@ export function buildWorld(scene) {
       for (let k = 0; k < 2; k++) { let p = x - u / 2 + 0.04; const end = x + u / 2 - 0.05 - (r() < 0.4 ? r() * 0.3 : 0); while (p < end) { const q = 0.045 + r() * 0.025, h = t * (0.76 + r() * 0.16); g.box(q - 0.006, h, 0.24, pick(r, BIND), p + q / 2, m + 0.03 + k * t + h / 2, -0.03); g.box(q * 0.5, 0.05, 0.004, '#fdfbf4', p + q / 2, m + 0.03 + k * t + h * 0.62, 0.092); p += q; } } }
     g.at(0, H, 0, 0, tops[ci]);
   }); }, 0.05));
-  b.rbox(0.7, 0.85, 0.6, 0.03, '#ece9e2', 8.98, 0.43, -5.75); b.rbox(0.66, 0.16, 0.56, 0.03, '#57534f', 8.98, 0.93, -5.77); b.box(0.3, 0.02, 0.12, '#8fb8c9', 8.85, 1.02, -5.55, 0, 0.3); b.box(0.42, 0.02, 0.3, '#fdfcf8', 8.98, 0.62, -5.42);
+  b.at((PRINTER.x0 + PRINTER.x1) / 2, 0, (PRINTER.z0 + PRINTER.z1) / 2, 0, () => copier(b, 0.66, 0.62, 4)); b.at(COPIER.x, CAB_H, COPIER.z, Math.PI / 2, () => copier(b, 0.52, 0.44, 1));
   solo(SHELF, (g) => g.at((SHELF.x0 + SHELF.x1) / 2, 0, (SHELF.z0 + SHELF.z1) / 2, 0, () => { const l = SHELF.z1 - SHELF.z0, n = Math.round(l / 1.1), u = l / n; for (let y = 0; y < 5; y++) g.box(0.36, 0.03, l, C.white, 0, 0.06 + y * 0.46, 0); for (let k = 0; k <= n; k++) g.box(0.36, 1.9, 0.03, C.white, 0, 0.97, -l / 2 + k * u); for (let y = 0; y < 4; y++) for (let k = 0; k < n; k++) { if (r() < 0.3) continue; let z = -l / 2 + 0.08 + k * u; const m = 3 + (r() * 9 | 0); for (let j = 0; j < m; j++) { const t = 0.05 + r() * 0.03, h = 0.27 + r() * 0.08; g.box(0.24, h, t - 0.006, pick(r, BIND), -0.02, 0.08 + y * 0.46 + h / 2, z + t / 2); z += t; } } }));
   for (const p of PLANTS) { const x = (p.x0 + p.x1) / 2, z = (p.z0 + p.z1) / 2; b.cyl(0.2, 0.15, 0.36, '#efe6d5', x, 0.18, z, 20); for (let i = 0; i < 16; i++) { const a = i * 2.4, h = 0.5 + (i % 5) * 0.17, o = 0.1 + (i % 4) * 0.05; b.cyl(0.008, 0.01, h, '#7a8f62', x + Math.sin(a) * o * 0.5, 0.34 + h / 2, z + Math.cos(a) * o * 0.5, 5, Math.cos(a) * 0.22, 0, -Math.sin(a) * 0.22); b.add(new THREE.SphereGeometry(0.12, 8, 6), pick(r, [C.green, C.greenD, '#95ab80']), x + Math.sin(a) * o * 1.5, 0.36 + h, z + Math.cos(a) * o * 1.5, 0.5, a, 0, [0.75, 0.16, 1.25]); } }
+  solo({ x0: 8.45, x1: 9.5, z0: 5.2, z1: 6.2, h: 2.2 }, (g) => potted(g, r, (TREE.x0 + TREE.x1) / 2, (TREE.z0 + TREE.z1) / 2), 0.25);
   for (const [x, z, w, l] of [[...DOORMAT, 0.8, 1.3], [BALC.x0 + 0.44, (BALC.gate[0] + BALC.gate[1]) / 2, 0.56, 0.94]]) { b.rbox(w, 0.02, l, 0.01, '#a3b196', x, 0.012, z); b.rbox(w - 0.14, 0.022, l - 0.14, 0.01, '#b7c3aa', x, 0.013, z); } // 大門、陽台門口的踏墊
   add(b.mesh(matte));
 
@@ -184,10 +202,6 @@ export function buildWorld(scene) {
   W.ceil = new THREE.MeshBasicMaterial({ color: '#f4eee3' }); for (const [x0, x1, z1] of [[X0, BX, Z1], [BX, X1, BZ]]) { const m = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0, z1 - Z0), W.ceil); m.rotation.x = Math.PI / 2; m.position.set((x0 + x1) / 2, H, (Z0 + z1) / 2); W.fps.add(m); }
   const lampM = W.lamp = new THREE.MeshBasicMaterial({ color: '#fffaf0', toneMapped: false }), lampG = new THREE.CircleGeometry(0.1, 20), lamps = new THREE.InstancedMesh(lampG, lampM, 60), mm = new THREE.Matrix4().makeRotationX(Math.PI / 2); let li = 0; for (let i = 0; i < 10; i++) for (let j = 0; j < 6; j++) { const x = X0 + 1.1 + i * 2.05, z = Z0 + 1.1 + j * 2.1; if (x > BX && z > BZ) continue; mm.setPosition(x, H - 0.01, z); lamps.setMatrixAt(li++, mm); } lamps.count = li; W.fps.add(lamps); W.fps.visible = false; add(W.fps);
 
-  // 窗外：粉紅與淡紫磚大樓、鐵窗、米色公寓
-  const facade = (base, line, win, awn) => tex(256, 256, (g) => { g.fillStyle = base; g.fillRect(0, 0, 256, 256); g.strokeStyle = line; g.lineWidth = 1; for (let y = 0; y < 256; y += 8) { g.beginPath(); g.moveTo(0, y); g.lineTo(256, y); g.stroke(); } for (let x = 0; x < 256; x += 16) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, 256); g.stroke(); } for (const [x, y] of [[34, 40], [150, 40], [34, 168], [150, 168]]) { g.fillStyle = win; g.fillRect(x, y, 70, 58); g.fillStyle = 'rgba(255,255,255,.35)'; g.fillRect(x + 5, y + 5, 26, 48); g.strokeStyle = '#f5f2ec'; g.lineWidth = 3; g.strokeRect(x, y, 70, 58); g.lineWidth = 1.6; for (let k = 1; k < 7; k++) { g.beginPath(); g.moveTo(x + k * 10, y); g.lineTo(x + k * 10, y + 58); g.stroke(); } g.beginPath(); g.moveTo(x, y + 29); g.lineTo(x + 70, y + 29); g.stroke(); if (awn) { g.fillStyle = awn; g.fillRect(x - 5, y - 9, 80, 9); } } });
-  const bld = (t, x, y, z, w, h, d, rx, ry) => { t = t.clone(); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rx, ry); const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshBasicMaterial({ map: t })); m.position.set(x, y, z); W.out.add(m); };
-  W.out = new THREE.Group(); add(W.out); const fp = facade('#ecd0d2', '#e3c1c5', '#a9bac1', '#9dc0ae'), fv = facade('#c3b8d0', '#b7abc6', '#aab6c1', '#94bcab'), ft = facade('#e8dac0', '#ddcbad', '#a8b2b6', '#8db3a0');
-  bld(fp, -5.5, -1.5, 15.7, 7, 14, 4, 2, 4); bld(fv, 1, -1.5, 15.3, 6, 15, 4, 2, 4); bld(fp, 7.4, -2, 16.1, 6, 13, 4, 2, 4); bld(ft, 16.5, -3, 18.5, 8, 11, 6, 2, 3); bld(ft, -15, -3.4, 17.7, 9, 9, 6, 3, 3); bld(fp, 20, -3, 4.5, 5, 12, 10, 3, 4);
+  buildStreet(W, r); add(W.out);
   return W;
 }

@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { ROOM, blocks, clamp, wrap, dist } from './layout.js';
 import { buildWorld, SCREENS, WORK_SCREENS } from './world.js';
-import { Person, hash } from './people.js';
+import { Person, bust, hash } from './people.js';
 import { STAFF, lookOf, labelOf } from './roster.js';
 import { icon } from './icons.js';
 import { KINDS } from './data.js';
@@ -26,7 +26,7 @@ export class View {
   resize() { const w = innerWidth, h = innerHeight; this.w = w; this.h = h; this.r.setPixelRatio(this.dpr); this.r.setSize(w, h, false); this.cam.aspect = w / h; this.cam.updateProjectionMatrix(); }
   makePeople() {
     const box = $('#tags'); box.textContent = ''; for (const k in this.people) this.people[k].dispose(); this.tags = {};
-    for (const s of STAFF) this.addPerson(s.id); const b = this.people.boss = new Person('boss', { h: 1 }, true); this.scene.add(b.root); this.tag('boss');
+    for (const s of STAFF) this.addPerson(s.id); this.addPerson('boss');
   }
   addPerson(id) { this.people[id]?.dispose(); const p = this.people[id] = new Person(id, lookOf(id)); this.scene.add(p.root); this.tags[id]?.el.remove(); this.tag(id); }
   tag(id) { const el = document.createElement('div'); el.className = 'tag'; el.innerHTML = '<i class="bub"></i><b></b>'; el.lastChild.textContent = labelOf(id); $('#tags').append(el); this.tags[id] = { el, bub: el.firstChild, name: el.lastChild, k: null, on: null }; }
@@ -62,7 +62,7 @@ export class View {
     const m = 0.25, q = c.position, w = this.W.walls; w.n.visible = q.z > ROOM.z0 + m; w.s.visible = q.z < ROOM.z1 - m; w.w.visible = q.x > ROOM.x0 + m; w.e.visible = q.x < ROOM.x1 - m; w.bs.visible = w.s.visible; w.be.visible = w.e.visible;
     // 光線：一天的時間與停電
     const day = this.day = 1 - sim.left / Math.max(sim.len, sim.left), dk = this.dark += ((sim.dark ? 1 : 0) - this.dark) * Math.min(1, dt * (sim.dark ? 14 : 5)); const L = this.L ||= { a: new THREE.Color('#d9e7ec'), b: new THREE.Color('#f0d6bf'), d: new THREE.Color('#4a4e63'), s0: new THREE.Color('#fff5e8'), s1: new THREE.Color('#ffc795'), l0: new THREE.Color('#fffaf0'), l1: new THREE.Color('#5d5b63'), c0: new THREE.Color('#f4eee3'), c1: new THREE.Color('#4b4a55') }; const ev = Math.max(0, day * 1.7 - 0.7);
-    this.scene.background.copy(L.a).lerp(L.b, ev).lerp(L.d, dk * 0.85); this.sun.color.copy(L.s0).lerp(L.s1, ev); this.sun.intensity = 1.45 * (1 - dk * 0.93); this.fill.intensity = 0.75 * (1 - dk); this.hemi.intensity = 2.35 - ev * 0.25 - dk * 1.8; this.W.lamp.color.copy(L.l0).lerp(L.l1, dk); this.W.ceil.color.copy(L.c0).lerp(L.c1, dk);
+    this.scene.background.copy(L.a).lerp(L.b, ev).lerp(L.d, dk * 0.85); this.W.street(dt, this.scene.background, ev, dk); this.sun.color.copy(L.s0).lerp(L.s1, ev); this.sun.intensity = 1.45 * (1 - dk * 0.93); this.fill.intensity = 0.75 * (1 - dk); this.hemi.intensity = 2.35 - ev * 0.25 - dk * 1.8; this.W.lamp.color.copy(L.l0).lerp(L.l1, dk); this.W.ceil.color.copy(L.c0).lerp(L.c1, dk);
     this.torch.intensity = dk * 46; this.torch.position.set(this.people.boss.px, 1.35, this.people.boss.pz); const ty = b.yaw + (b.head || 0); this.torch.target.position.set(b.x + Math.sin(ty) * 4, 0.4, b.z + Math.cos(ty) * 4);
     const hrs = 9 + day * 9; this.W.clock[0].rotation.z = -(hrs % 12) * Math.PI / 6; this.W.clock[1].rotation.z = -(hrs % 1) * Math.PI * 2;
     // 地面標示
@@ -78,7 +78,14 @@ export class View {
   setFaces(list) {
     for (const f of this.faces) f.p.dispose();
     if (!this.fs) { const s = this.fs = new THREE.Scene(); s.background = new THREE.Color('#e3e8d8'); const l = new THREE.DirectionalLight('#fff4e4', 1.7); l.position.set(-1.5, 3, 3); s.add(new THREE.HemisphereLight('#ffffff', '#e6dccd', 2.5), l); this.fcam = new THREE.PerspectiveCamera(27, 1, 0.1, 10); this.fcam.position.set(0, 1.42, 2.15); this.fcam.lookAt(0, 1.13, 0); }
-    this.faces = list.filter((f) => f.cv).map((f) => ({ ...f, x: f.cv.getContext('2d'), p: new Person(f.id, f.look || lookOf(f.id)), t: 0 }));
+    this.faces = list.filter((f) => f.cv).map((f) => ({ ...f, x: f.cv.getContext('2d'), p: new Person(f.id, f.look || lookOf(f.id)), t: 0 })); for (const f of this.faces) f.p.root.scale.setScalar(1);
+  }
+  // 髮型縮圖：排隊慢慢畫，從 from 那一個往兩邊畫，每格畫兩個才不會卡。list 為 [{cv, look}]
+  setHairs(id, list, from = 0) { this.hairs = { id, list: list.map((x, i) => [Math.abs(i - from), x]).sort((a, b) => a[0] - b[0]).map((x) => x[1]) }; }
+  drawHairs() {
+    const H = this.hairs; if (!H) return; if (!H.list.length || !H.list[0].cv.isConnected) { this.hairs = null; return; } const R = this.r; if (!this.hcam) { this.hcam = new THREE.PerspectiveCamera(22, 1, 0.1, 10); this.hcam.position.set(0, 0.14, 1.75); this.hcam.lookAt(0, -0.02, 0); }
+    for (const { cv, look } of H.list.splice(0, 2)) { const n = Math.min(cv.width, this.canvas.height, this.canvas.width), u = n / this.dpr, g = bust(H.id, look); g.rotation.y = look.h === 5 || look.h === 32 ? 1.2 : 0.55; /* 馬尾、包頭要側一點才看得到後面 */ this.fs.add(g); R.setViewport(0, 0, u, u); R.setScissor(0, 0, u, u); R.setScissorTest(true); R.render(this.fs, this.hcam); g.removeFromParent(); g.dispose(); const x = cv.getContext('2d'); x.clearRect(0, 0, cv.width, cv.height); x.drawImage(this.canvas, 0, this.canvas.height - n, n, n, 0, 0, cv.width, cv.height); }
+    R.setScissorTest(false); R.setViewport(0, 0, this.w, this.h);
   }
   drawFaces(dt) { // 先畫在主畫布角落再複製出去，同一格的主畫面會蓋掉它
     if (!this.faces.length) return; if (!this.faces[0].cv.isConnected) { this.setFaces([]); return; } const R = this.r;

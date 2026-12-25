@@ -1,20 +1,21 @@
-// 難度與規則檢查。node test/sim.test.js [human1|human2|boss|staff|worker|rules|trips|names]，不指定就同時跑全部。
+// 難度與規則檢查。node test/sim.test.js [human1|human2|boss|staff|worker|rules|trips|names|looks]，不指定就同時跑全部。
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { Sim } from '../src/sim.js';
 import { BossBot, StaffBot } from '../src/bot.js';
 import { HumanBoss, HUMANS, HumanStaff, WORKERS } from './human.js';
 import { DAYS, BOSSES, KINDS, SEAT_KINDS, SAY, OOPS, YELL, HEAR, PAY } from '../src/data.js';
-import { SEATS, SPOTS, PRINT, PATROL, dist, findPath, isOpen, standPoint } from '../src/layout.js';
+import { SEATS, SPOTS, PRINTS, PATROL, dist, findPath, isOpen, standPoint } from '../src/layout.js';
 const part = process.argv[2], dt = 1 / 24, N = 14;
 const avg = (a) => a.reduce((x, y) => x + y, 0) / a.length, pct = (a) => `${Math.round(avg(a) * 100)}%`;
 let bad = 0; const ok = (c, m) => { if (!c) { bad++; console.log('✗', m); } };
 const run = (s, input) => { let g = 0; while (!s.over && g++ < 20000) { const i = input(s); s.events.length = 0; s.step(dt, i); } ok(s.over, `${s.cfg.n} 沒有結束`); for (const e of [...s.staff, s.boss]) ok(Number.isFinite(e.x + e.z + e.yaw), 'NaN'); return s; };
 const seats = SEATS.filter((s) => !s.vacant && !s.boss).map((s) => s.id);
+const page = () => { const mem = {}; globalThis.localStorage = { getItem: (k) => mem[k] ?? null, setItem: (k, v) => { mem[k] = v; } }; const ctx = new Proxy({}, { get: () => () => ctx, set: () => true }); globalThis.document = { createElement: () => ({ getContext: () => ctx }) }; }; // 假的網頁環境
 
 if (!part) {
   const f = fileURLToPath(import.meta.url);
-  const codes = await Promise.all(['human1', 'human2', 'boss', 'staff', 'worker', 'rules', 'trips', 'names'].map((p) => new Promise((res) => { let o = ''; const c = spawn(process.execPath, [f, p]); c.stdout.on('data', (d) => { o += d; }); c.stderr.on('data', (d) => { o += d; }); c.on('close', (x) => { console.log(o.trimEnd()); res(x); }); })));
+  const codes = await Promise.all(['human1', 'human2', 'boss', 'staff', 'worker', 'rules', 'trips', 'names', 'looks'].map((p) => new Promise((res) => { let o = ''; const c = spawn(process.execPath, [f, p]); c.stdout.on('data', (d) => { o += d; }); c.stderr.on('data', (d) => { o += d; }); c.on('close', (x) => { console.log(o.trimEnd()); res(x); }); })));
   bad = codes.filter(Boolean).length; console.log(bad ? `失敗 ${bad} 段` : '全部通過');
 }
 if (part === 'human1' || part === 'human2') { console.log('當老闆（擬真玩家，只靠畫面和聲音）：抓到 冤枉（過關率）熟練／普通／隨興');
@@ -41,36 +42,38 @@ if (part === 'rules') {
   console.log('規則：空玩、認真上班、不理老闆一直按、站在咖啡機前或陽台不走、亂抓、起身坐下、薪水排名，已檢查');
 }
 if (part === 'trips') { // 離開座位的人：會不會卡住、擠在同一點，去影印的人算不算在工作
-  let trips = 0, prints = 0, far = 0;
-  for (const p of [...SPOTS, PRINT, ...PATROL]) { ok(isOpen(p.x, p.z, 0.24), `${p.kind || '巡邏點'}（${p.x}, ${p.z}）卡在家具裡`); for (const s of SEATS) if (s.id !== '-') { let q = standPoint(s), through = false; for (const k of findPath(q, p)) { for (let t = 0; t <= 1; t += 0.05) through ||= !isOpen(q.x + (k.x - q.x) * t, q.z + (k.z - q.z) * t, 0.2); q = k; } ok(!through && dist(q, p) < 0.3, `${s.id} 走不到${p.kind || '巡邏點'}（${p.x}, ${p.z}）`); } }
+  let trips = 0, prints = 0, far = 0; const used = PRINTS.map(() => 0);
+  for (const p of [...SPOTS, ...PRINTS, ...PATROL]) { ok(isOpen(p.x, p.z, 0.24), `${p.kind || '巡邏點'}（${p.x}, ${p.z}）卡在家具裡`); for (const s of SEATS) if (s.id !== '-') { let q = standPoint(s), through = false; for (const k of findPath(q, p)) { for (let t = 0; t <= 1; t += 0.05) through ||= !isOpen(q.x + (k.x - q.x) * t, q.z + (k.z - q.z) * t, 0.2); q = k; } ok(!through && dist(q, p) < 0.3, `${s.id} 走不到${p.kind || '巡邏點'}（${p.x}, ${p.z}）`); } }
   for (let i = 0; i < 24; i++) {
     const boss = i % 2 === 0, s = new Sim(boss ? { mode: 'boss', level: i % 6, seed: i * 53 + 3 } : { mode: 'staff', level: i % 3, seat: seats[i % seats.length], seed: i * 53 + 3 }), b = boss ? new BossBot(s, 0.6) : new StaffBot(s, 0.5, 1.1), out = {};
     run(s, () => {
       for (const e of s.staff) {
         if (e.me) continue; if (e.sit) { if (out[e.id] !== undefined) trips++; delete out[e.id]; continue; }
         out[e.id] ??= s.t; if (!e.tea) { far = Math.max(far, s.t - out[e.id]); ok(s.t - out[e.id] < 75, `${e.id} 離開座位 ${Math.round(s.t - out[e.id])} 秒沒回來（${e.state}）`); }
-        if (e.state === 'print') { prints++; ok(!e.kind, `${e.id} 影印時被當成偷懶`); }
+        if (e.state === 'print') { prints++; used[PRINTS.findIndex((p) => dist(p, e) < 0.3)]++; ok(!e.kind, `${e.id} 影印時被當成偷懶`); }
         if (e.state === 'slack' || e.state === 'print') for (const o of s.staff) if (o !== e && !o.sit && !o.me && (o.state === 'slack' || o.state === 'print')) ok(dist(o, e) > 0.3, `${e.id} 和 ${o.id} 站在同一點`);
       }
       return b.input(dt);
     });
   }
-  ok(trips > 60, `離座只有 ${trips} 次`); ok(prints > 0, '沒有人去影印'); console.log(`離座：24 場共 ${trips} 次，最久 ${Math.round(far)} 秒回座，沒有人卡住或重疊；每個座位都走得到所有地點`);
+  ok(trips > 60, `離座只有 ${trips} 次`); ok(prints > 0 && used.every((n) => n > 0), '有影印機沒人用'); console.log(`離座：24 場共 ${trips} 次，最久 ${Math.round(far)} 秒回座，沒有人卡住或重疊；每個座位都走得到所有地點`);
 }
 if (part === 'names') { // 名單：加密、匯入匯出、台詞長度。失敗時不印姓名和密語
-  const mem = {}; globalThis.localStorage = { getItem: (k) => mem[k] ?? null, setItem: (k, v) => { mem[k] = v; } }; const ctx = new Proxy({}, { get: () => () => ctx, set: () => true }); globalThis.document = { createElement: () => ({ getContext: () => ctx }) };
-  const R = await import('../src/roster.js'), L = await import('../src/lock.js'); ok(R.STAFF.length === 32 && seats.includes('808') && !seats.includes('115'), '座位人數不對');
+  page(); const R = await import('../src/roster.js'), L = await import('../src/lock.js'); ok(R.STAFF.length === 32 && seats.includes('808') && !seats.includes('115'), '座位人數不對');
   const fake = { boss: '測試總', ...Object.fromEntries(R.STAFF.map((s) => [s.id, `人${s.id}`])) }, make = async (p) => { const b = { n: 1000, s: L.random(16) }; return L.seal(await L.toKey(p, b), b, fake); }, box = await make('測試用的密語abc'), box2 = await make('換過的另一組密語');
   ok(R.locked() && R.STAFF.every((s) => !R.nameOf(s.id) && R.labelOf(s.id) === `分機 ${s.id}`) && R.called('當老闆') === '當老闆', '沒有密語也看得到姓名'); for (const p of ['', '測試用的密語', '測試用的密語abd']) ok(!(await R.unlock(p, box)) && R.locked() && !R.store.key, '錯的密語解開了');
   ok(await R.unlock(' 測試用的「密語」ＡＢＣ ', box) && !R.locked() && R.STAFF.every((s) => R.nameOf(s.id) === fake[s.id]), '對的密語解不開'); ok(R.labelOf('boss') === '測試總' && R.called('按住摸魚，老闆來了就放開') === '按住摸魚，測試總來了就放開' && R.called('神出鬼沒') === '神出鬼沒', '老闆的稱呼沒有套用'); ok(await R.unlockSaved(box), '沒有記住這台裝置'); ok(!(await R.unlockSaved(box2)) && !R.store.key, '換密語後舊金鑰還能用');
-  const all = R.exportText(); ok(all.split('\n').length === 32, '匯出行數不對'); ok(R.importText(all) === 32 && R.exportText() === all && !Object.keys(R.store.names).length && !Object.keys(R.store.looks).length, '匯出再匯入不一致');
+  const all = R.exportText(); ok(all.split('\n').length === 33 && all.startsWith('老闆 測試總\n'), '匯出行數不對'); ok(R.importText(all) === 33 && R.exportText() === all && !Object.keys(R.store.names).length && !Object.keys(R.store.looks).length, '匯出再匯入不一致');
   const [a, b] = R.STAFF.map((s) => s.id), old = R.nameOf(b); ok(R.importText(`${a}：測試 員 灰白 眼鏡 零食\n亂打的一行\n999 不存在`) === 1, '匯入行數不對'); const l = R.lookOf(a); ok(R.nameOf(a) === '測試 員' && l.g && l.f === 'snack' && R.nameOf(b) === old, '外觀或愛好沒有套用');
   R.setPerson(a, '', l); ok(R.nameOf(a) === '' && R.labelOf(a) === `分機 ${a}`, '清空姓名後沒有改顯示分機'); R.store.looks[b] = 2; ok(R.lookOf(b).h === 2, '讀不到舊版髮型'); ok(Object.keys(R.favs()).length === 32, '愛好人數不對');
   const { HAIR_NAMES } = await import('../src/people.js'), c = '117', girl = [2, 3, 4, 5], hairs = () => R.STAFF.map((s) => R.lookOf(s.id)); // 男生、女生角色
   R.store.names = {}; R.store.looks = {}; ok(hairs().every((o) => o.m === false && HAIR_NAMES[o.h] !== '平頭'), '女生預設不該有平頭'); const was = JSON.stringify(R.lookOf(c)), list = R.STAFF.map((s) => `${s.id} 人${s.id} 男`).join('\n');
-  ok(R.importText(list) === 32 && hairs().every((o) => o.m && !girl.includes(o.h)) && new Set(hairs().map((o) => o.h)).size >= 5, '男生預設配到女生髮型，或髮型太單調'); ok(R.exportText() === list, '男生角色匯出不一致');
+  ok(R.importText(list) === 32 && hairs().every((o) => o.m && !girl.includes(o.h)) && new Set(hairs().map((o) => o.h)).size >= 5, '男生預設配到女生髮型，或髮型太單調'); ok(R.exportText() === `老闆 測試總\n${list}`, '男生角色匯出不一致');
   R.setPerson(c, '', R.recast(c, R.lookOf(c), false)); ok(!R.store.looks[c] && JSON.stringify({ ...R.lookOf(c) }) === was, '男生換回女生後外觀不一樣'); R.importText(`${c} 小明 男 馬尾 灰白`); const p = R.lookOf(c), q = R.recast(c, p, false); ok(p.m && p.h === 5 && p.c === 6 && !q.m && q.h === 5 && q.c === 6, '自己選的髮型、髮色被換掉');
   R.setLocal({ [c]: '小明 男' }); R.store.looks = {}; ok(R.lookOf(c).m && !girl.includes(R.lookOf(c).h), '名單寫了男卻不是男生角色'); R.setPerson(c, '小明', R.recast(c, R.lookOf(c), false)); ok(R.store.looks[c].m === false && !R.lookOf(c).m && R.exportText().includes(`${c} 小明 女`), '名單是男生時改不回女生'); R.setLocal({});
+  const old2 = R.lookOf('boss'), same = (x, y) => JSON.stringify(Object.entries(x).sort()) === JSON.stringify(Object.entries(y).sort()); ok(old2.m && old2.g && HAIR_NAMES[old2.h] === '西裝頭', '老闆的預設外觀不對'); R.setPerson('boss', '測試總', { ...old2, h: 14, c: 1, g: false }); const now = { ...R.lookOf('boss') }, text2 = R.exportText(); ok(text2.startsWith(`老闆 測試總 ${HAIR_NAMES[14]} 黑色 沒戴眼鏡\n`), '老闆的外觀沒有匯出');
+  R.store.looks = {}; R.store.names = {}; R.importText(text2); ok(same(R.lookOf('boss'), now) && R.labelOf('boss') === '測試總', '老闆的外觀匯入後不一樣'); R.importText('老闆 女 眼鏡'); ok(!R.lookOf('boss').m && R.labelOf('boss') === '測試總', '只改老闆外觀時姓名不見了'); R.setPerson('boss', '測試總', old2); ok(!R.store.looks.boss, '老闆改回預設後還留著外觀');
+  R.setPerson(a, '', { ...R.lookOf(a), h: 12 }); const row = R.exportText().split('\n').find((x) => x.startsWith(a)); ok(row === `${a} - ${HAIR_NAMES[12]}` && R.importText(row) === 1 && R.nameOf(a) === '' && R.lookOf(a).h === 12, '沒有姓名的人換髮型後匯出匯入不一致');
   for (const t of [...Object.values(SAY).flat(), ...OOPS, ...YELL]) ok(t.length <= 8, `台詞太長：${t}`); for (const k of Object.keys(KINDS)) ok(SAY[k]?.length && HEAR[k], `${k} 沒有台詞或聲音`);
   const { version } = await import('../tools/stamp.mjs'), v = version(), { existsSync, readFileSync, readdirSync } = await import('node:fs'), root = new URL('../', import.meta.url), real = new URL('roster.local.js', root), read = (f) => readFileSync(new URL(f, root), 'utf8'); let leak = '';
   ok(read('index.html').includes(`app.js?v=${v}`) && read('index.html').includes(`style.css?v=${v}`) && read('sw.js').includes(`'moyu-office-${v}'`), '版本號不是最新，要重新打包');
@@ -80,5 +83,17 @@ if (part === 'names') { // 名單：加密、匯入匯出、台詞長度。失�
     const files = ['./', 'src/', 'test/', 'tools/'].flatMap((d) => readdirSync(new URL(d, root), { withFileTypes: true }).filter((f) => f.isFile() && f.name !== 'roster.local.js').map((f) => d + f.name)); for (const f of files) { const t = read(f); ok(!secret.some((x) => t.includes(x)), `${f} 裡有明文姓名或密語`); } leak = `、${files.length} 個檔案沒有明文`;
   }
   console.log(`名單：密語、男女角色、匯入匯出、舊存檔、台詞長度${leak}，已檢查`);
+}
+if (part === 'looks') { // 髮型和老闆的衣服：名稱不重複、選單不漏、每一款都畫得出來
+  page(); const P = await import('../src/people.js'), S = await import('../src/suit.js'), { FAV_NAMES, parse } = await import('../src/roster.js'), { Bag } = await import('../src/build3d.js'), H = P.HAIR_NAMES, skin = '#f4cfae';
+  const words = [...H, ...P.HAIRC_NAMES, ...Object.values(FAV_NAMES), '眼鏡', '沒戴眼鏡', '男', '女', '男生', '女生', '老闆', '-']; ok(new Set(words).size === words.length && H.every((n, i) => /^\S{2,6}$/.test(n) && parse(`小明 ${n}`).h === i), '髮型名稱重複，或和其他選項同名');
+  ok(H.slice(0, 11).join() === '短髮,側分,鮑伯,長髮,丸子頭,馬尾,平頭,捲髮,油頭,刺蝟頭,中分', '舊髮型的順序變了，以前選的會變成別款');
+  const reach = (f) => { const b = new Bag(); f(b); const p = b.geo().attributes.position.array; return p.length && p.every(Number.isFinite) ? p.reduce((n, v) => Math.max(n, Math.abs(v)), 0) : NaN; };
+  for (const m of [true, false]) {
+    const L = P.hairList(m); ok(L.length === H.length && new Set(L).size === H.length && L.every((h) => H[h]), `${m ? '男' : '女'}生的髮型選單漏了或重複`);
+    for (const h of L) { const d = reach((b) => P.hair(b, h, P.HAIRC[0], m, skin)); ok(d > 0.15 && d < 0.6, `${H[h]}（${m ? '男' : '女'}）畫不出來或頂點跑掉（${d}）`); }
+    for (const [n, f] of Object.entries({ 外套: (b) => S.jacket(b, m), 小腿: (b) => S.shin(b, m), 大腿: S.thigh, 上臂: S.upperArm, 前臂: (b) => S.foreArm(b, skin, true) })) { const d = reach(f); ok(d > 0.05 && d < 0.5, `老闆的${n}（${m ? '男' : '女'}）畫不出來或頂點跑掉（${d}）`); }
+  }
+  console.log(`外觀：${H.length} 種髮型男女都畫得出來，名稱不重複，舊存檔的髮型不變，老闆的西裝正常`);
 }
 process.exit(bad ? 1 : 0);

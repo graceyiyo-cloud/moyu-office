@@ -1,5 +1,5 @@
 // 遊戲規則，不碰畫面。畫面每格呼叫 step(dt, input)，再讀 boss、staff、events。
-import { SEATS, SPOTS, PRINT, PATROL, seatById, clamp, wrap, dist, collide, sight, findPath, standPoint } from './layout.js';
+import { SEATS, SPOTS, PRINTS, PATROL, seatById, clamp, wrap, dist, collide, sight, findPath, standPoint } from './layout.js';
 import { KINDS, SEAT_KINDS, DAYS, DAY_LEN, OVER_LEN, OVER_ADD, BOSSES, STAFF_LEN, WORK, FEEL, PAY, AWAY, SAY, OOPS, YELL, favDefault } from './data.js';
 
 const D = Math.PI / 180, SIT_EYE = 1.2, STAND_EYE = 1.6, CROUCH = 0.92;
@@ -130,7 +130,7 @@ export class Sim {
   // 離開座位去某個地點
   send(e, goal, speed) { this.standUp(e); e.goal = goal; e.path = findPath(e, goal); e.state = 'walk'; e.speed = speed; e.kind = null; }
   taken(s) { return this.staff.some((o) => (!o.sit && dist(o, s) < 0.6) || (o.state === 'walk' && o.goal === s)); }
-  outing() { let n = 0; for (const e of this.staff) if (!e.me && !e.tea && !e.sit && (e.state === 'walk' || e.state === 'slack') && e.goal !== PRINT) n++; return n; }
+  outing() { let n = 0; for (const e of this.staff) if (!e.me && !e.tea && !e.sit && (e.state === 'walk' || e.state === 'slack') && e.goal?.kind !== 'print') n++; return n; }
   goBack(e, speed) { e.state = 'back'; e.kind = null; e.aware = 0; e.speed = speed; e.path = findPath(e, standPoint(e.seat)); }
   follow(o, dt, speed) {
     if (!o.path || !o.path.length) { o.v = 0; return true; }
@@ -157,9 +157,9 @@ export class Sim {
       const pool = this.staff.filter((e) => !e.me && e.state === 'work' && e.cool <= 0 && !this.staffSeesBoss(e, 5.5) && dist(e, b) > (bossMode ? 4 : 2.4));
       if (pool.length) this.startSlack(this.pick(pool));
     }
-    if ((this.errT -= dt) <= 0) { // 有人去影印
+    if ((this.errT -= dt) <= 0) { // 有人去影印，走到比較近的那一台
       this.errT = this.rand(...AWAY.print); const pool = this.staff.filter((e) => !e.me && e.state === 'work' && !(e.huff > 0));
-      if (!this.dark && pool.length && !this.taken(PRINT)) this.send(this.pick(pool), PRINT, 1.35);
+      const at = PRINTS.filter((p) => !this.taken(p)); if (!this.dark && pool.length && at.length) { const e = this.pick(pool); this.send(e, at.sort((p, q) => dist(e, p) - dist(e, q))[0], 1.35); }
     }
     for (const e of this.staff) {
       if (e.huff > 0) e.huff -= dt; if (e.sayT > 0) e.sayT -= dt;

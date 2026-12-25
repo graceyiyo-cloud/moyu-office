@@ -3,7 +3,7 @@ import { BossBot } from './bot.js';
 import { View } from './view.js';
 import { SEATS, CHART, clamp, wrap, dist } from './layout.js';
 import { KINDS, SEAT_KINDS, DAYS, BOSSES, HEAR, FEEL, PAY } from './data.js';
-import { HAIR_N, HAIR_NAMES, HAIRC, HAIRC_NAMES } from './people.js';
+import { hairList, HAIR_NAMES, HAIRC, HAIRC_NAMES } from './people.js';
 import { store, save, STAFF, FAV_NAMES, nameOf, labelOf, called, lookOf, recast, favs, setPerson, setLocal, locked, unlock, unlockSaved, exportText, importText } from './roster.js';
 import { icon } from './icons.js';
 import * as snd from './audio.js';
@@ -16,8 +16,8 @@ const inp = { sx: 0, sy: 0, keys: new Set(), sneak: false, shift: false, grab: f
 
 // ── 座位表：左右兩半，手機直向時上下疊 ──
 const HALF = [[CHART.x, CHART.mid - CHART.x], [CHART.mid, CHART.x + CHART.w - CHART.mid]];
-function chart(cell, tag = 'button') {
-  return `<div class="chart">${HALF.map(([hx, hw]) => `<div class="half" style="--w:${hw}">${SEATS.filter((s) => s.chart[0] >= hx && s.chart[0] < hx + hw).map((s) => { const [x, y, w, h] = s.chart, c = cell(s) || {}; const st = `left:${(x - hx) / hw * 100}%;top:${(y - CHART.y) / CHART.h * 100}%;width:${w / hw * 100}%;height:${h / CHART.h * 100}%`; const t = s.vacant || s.boss || tag !== 'button' ? 'div' : 'button';
+function chart(cell, tag = 'button', boss = false) { // boss：老闆那一格也可以點
+  return `<div class="chart">${HALF.map(([hx, hw]) => `<div class="half" style="--w:${hw}">${SEATS.filter((s) => s.chart[0] >= hx && s.chart[0] < hx + hw).map((s) => { const [x, y, w, h] = s.chart, c = cell(s) || {}; const st = `left:${(x - hx) / hw * 100}%;top:${(y - CHART.y) / CHART.h * 100}%;width:${w / hw * 100}%;height:${h / CHART.h * 100}%`; const t = s.vacant || (s.boss && !boss) || tag !== 'button' ? 'div' : 'button';
     return `<${t} class="seat ${s.tall ? 'tall' : ''} ${s.vacant ? 'none' : ''} ${s.boss ? 'boss' : ''} ${c.cls || ''}" style="${st}" ${t === 'button' ? `data-seat="${s.id}" aria-label="${esc(labelOf(s.id))}"` : ''}>${s.boss ? `<b>${esc(labelOf('boss'))}</b>` : s.id === '-' ? '' : `<i>${s.id}</i>`}${s.vacant || s.boss ? '' : `<b>${esc(nameOf(s.id))}</b>`}${c.html || ''}</${t}>`; }).join('')}</div>`).join('')}</div>`;
 }
 // 摸魚榜：自己當老闆時累計抓到的次數
@@ -34,7 +34,7 @@ const SCREENS = {
   home: () => `<section class="home"><h1>摸魚辦公室</h1><div class="cells two"><button data-go="boss"><em>抓偷懶</em><b>${esc(called('當老闆'))}</b></button><button data-go="staff"><em>偷偷摸魚</em><b>當員工</b></button></div><div class="row"><button class="pill" data-go="roster">${icon('users')}名單</button>${locked() ? `<button class="pill" data-act="pass">${icon('lock')}輸入密語</button>` : ''}<button class="pill" data-act="sound" aria-label="聲音">${icon(store.sound ? 'sound' : 'mute')}</button></div></section>`,
   boss: () => page('今天星期幾', `<div class="cells days">${DAYS.map((d, i) => { const r = store.days[i] || {}; return `<button data-day="${i}"><em>${d.n}</em><b>${d.over ? '不限' : `抓 ${d.goal} 個`}</b><small>${d.note}</small><span class="st">${d.over ? (r.best ? `<small>最多 ${r.best} 個</small>` : '') : stars(r.stars || 0)}</span></button>`; }).join('')}</div>${rank()}`),
   staff: () => page('坐哪一格', `<div class="cells seg">${BOSSES.map((b, i) => `<button data-boss="${i}" class="${i === (store.lv || 0) ? 'on' : ''}" aria-pressed="${i === (store.lv || 0)}"><b>${esc(called(b.n))}</b><small>${b.note}</small><span class="st">${stars((store.bosses[i] || {}).stars || 0)}</span></button>`).join('')}</div><div class="scroll">${chart((s) => ({ cls: s.id === store.seat ? 'on' : '' }))}</div><button class="go" data-act="work" ${store.seat ? '' : 'disabled'}>${store.seat ? `${esc(labelOf(store.seat))} 上班` : '先選座位'}</button>`),
-  roster: () => page('名單', `<div class="scroll">${chart(() => ({}))}</div>${locked() ? `<div class="foot"><button class="go" data-act="pass">${icon('lock')}輸入密語</button></div>` : ''}`, `<button class="pill" data-act="paste">${icon('paste')}貼上</button><button class="pill" data-act="copy">${icon('copy')}複製</button>`),
+  roster: () => page('名單', `<div class="scroll">${chart(() => ({}), 'button', true)}</div>${locked() ? `<div class="foot"><button class="go" data-act="pass">${icon('lock')}輸入密語</button></div>` : ''}`, `<button class="pill" data-act="paste">${icon('paste')}貼上</button><button class="pill" data-act="copy">${icon('copy')}複製</button>`),
 };
 const page = (t, body, extra = '') => `<section class="page"><div class="head"><button class="ic" data-act="back" aria-label="返回">${icon('back')}</button><h2>${t}</h2>${extra}</div><div class="body">${body}</div></section>`;
 function show(s) {
@@ -164,7 +164,7 @@ function onEvents() {
 // ── 主迴圈 ──
 let stepD = 0, bossD = 0, keyT = 0;
 function loop(t) {
-  requestAnimationFrame(loop); const dt = Math.min(0.05, (t - last) / 1000 || 0.016); last = t; view.drawFaces(dt); if (paused) { if (!document.hidden) view.r.render(view.scene, view.cam); return; }
+  requestAnimationFrame(loop); const dt = Math.min(0.05, (t - last) / 1000 || 0.016); last = t; view.drawFaces(dt); view.drawHairs(); if (paused) { if (!document.hidden) view.r.render(view.scene, view.cam); return; }
   let mx = 0, mz = 0; scale += (1 - scale) * Math.min(1, dt * 4);
   if (bot) { sim.step(dt, bot.input(dt)); sim.events.length = 0; if (sim.over) { sim = new Sim({ mode: 'boss', level: 0, favs: favs() }); bot = new BossBot(sim, 0.7); } view.frame(dt, sim, { demo: true }); return; }
   if (!game) return;
@@ -206,14 +206,17 @@ function toggleView() { view.fps = !view.fps; const g = view.rig; if (view.fps) 
 // ── 按鈕 ──
 let edit = null;
 function editSeat(id) {
-  edit = { ...lookOf(id), id }; nav('edit');
-  openSheet(`${face(id)}<input class="field" maxlength="8" placeholder="分機 ${id}" value="${esc(nameOf(id))}" aria-label="分機 ${id} 的姓名"><div class="who" role="group" aria-label="角色"><button data-who="0">女生</button><button data-who="1">男生</button></div><div class="hair"><button class="ic" data-hair="-1" aria-label="上一個髮型">${icon('back')}</button><span></span><button class="ic flip" data-hair="1" aria-label="下一個髮型">${icon('back')}</button><button class="ic specs" data-specs="1" aria-label="眼鏡">${icon('glasses')}</button></div><div class="tones">${HAIRC.map((c, i) => `<button data-tone="${i}" aria-label="${HAIRC_NAMES[i]}" style="--c:${c}"></button>`).join('')}</div><div class="favs"><span>最愛</span>${SEAT_KINDS.map((k) => `<button data-fav="${k}">${icon(k)}${FAV_NAMES[k]}</button>`).join('')}</div><button class="go" data-act="done">儲存</button>`);
-  $('.card', sheet).classList.add('edit'); drawEdit();
+  edit = { ...lookOf(id), id }; nav('edit'); const boss = id === 'boss', who = boss ? '老闆' : `分機 ${id}`;
+  openSheet(`${face(id)}<input class="field" maxlength="8" placeholder="${who}" value="${esc(nameOf(id))}" aria-label="${who}的姓名"><div class="who" role="group" aria-label="角色"><button data-who="0">女生</button><button data-who="1">男生</button></div><div class="hair"><span aria-live="polite"></span><button class="ic specs" data-specs="1" aria-label="眼鏡">${icon('glasses')}</button></div><div class="hairs" role="group" aria-label="髮型"></div><div class="tones" role="group" aria-label="髮色">${HAIRC.map((c, i) => `<button data-tone="${i}" aria-label="${HAIRC_NAMES[i]}" style="--c:${c}"></button>`).join('')}</div>${boss ? '' : `<div class="favs"><span>最愛</span>${SEAT_KINDS.map((k) => `<button data-fav="${k}">${icon(k)}${FAV_NAMES[k]}</button>`).join('')}</div>`}<button class="go" data-act="done">儲存</button>`);
+  $('.card', sheet).classList.add('edit'); drawEdit(); $('.hairs', sheet).addEventListener('wheel', (e) => { const q = e.currentTarget; if (q.scrollWidth > q.clientWidth && !e.deltaX) { q.scrollLeft += e.deltaY; e.preventDefault(); } }, { passive: false });
 }
 function drawEdit() {
-  const on = (sel, f) => $$(sel, sheet).forEach((b) => { const v = f(b.dataset); b.classList.toggle('on', v); b.setAttribute('aria-pressed', v); }); $('.hair span', sheet).textContent = HAIR_NAMES[edit.h];
-  on('[data-who]', (d) => (d.who === '1') === edit.m); on('[data-tone]', (d) => +d.tone === edit.c); on('[data-specs]', () => !!edit.g); on('[data-fav]', (d) => d.fav === edit.f);
-  view.setFaces([{ cv: $('.face', sheet), id: edit.id, look: { ...edit }, ...acting(edit.f) }]);
+  const on = (sel, f) => $$(sel, sheet).forEach((b) => { const v = f(b.dataset); b.classList.toggle('on', v); b.setAttribute('aria-pressed', v); }), S = $('.hairs', sheet), L = hairList(edit.m), sex = String(!!edit.m), tint = sex + edit.c, fresh = S.dataset.sex !== sex;
+  if (fresh) { S.dataset.sex = sex; S.innerHTML = L.map((h) => `<button data-hair="${h}" aria-label="${HAIR_NAMES[h]}"><canvas width="128" height="128"></canvas></button>`).join(''); } $('.hair span', sheet).textContent = HAIR_NAMES[edit.h];
+  on('[data-who]', (d) => (d.who === '1') === !!edit.m); on('[data-hair]', (d) => +d.hair === edit.h); on('[data-tone]', (d) => +d.tone === edit.c); on('[data-specs]', () => !!edit.g); on('[data-fav]', (d) => d.fav === edit.f);
+  if (fresh) { const b = $('.on', S); S.scrollLeft = b.offsetLeft - (S.clientWidth - b.offsetWidth) / 2; } // 選到的那個捲到中間
+  if (S.dataset.tint !== tint) { S.dataset.tint = tint; const cv = $$('canvas', S); view.setHairs(edit.id, L.map((h, i) => ({ cv: cv[i], look: { m: !!edit.m, h, c: edit.c } })), L.indexOf(edit.h)); }
+  view.setFaces([{ cv: $('.face', sheet), id: edit.id, look: { ...edit }, ...(edit.f ? acting(edit.f) : {}) }]);
 }
 // 密語：輸入一次，這台裝置就會記住
 function askPass() {
@@ -246,7 +249,7 @@ addEventListener('click', (e) => {
   if (d.act) act(d.act); else if (d.go) { snd.unlock(); snd.play('tap'); goTo(d.go); }
   else if (d.day) begin('boss', +d.day); else if (d.boss) { store.lv = +d.boss; save(); show('staff'); }
   else if (d.seat) { snd.play('tap'); if (state === 'roster') editSeat(d.seat); else { store.seat = d.seat; save(); show('staff'); } }
-  else if (d.who || d.hair || d.tone || d.specs || d.fav) { if (d.who) edit = recast(edit.id, edit, d.who === '1'); if (d.hair) edit.h = (edit.h + +d.hair + HAIR_N) % HAIR_N; if (d.tone) edit.c = +d.tone; if (d.specs) edit.g = !edit.g; if (d.fav) edit.f = d.fav; snd.play('tap'); drawEdit(); }
+  else if (d.who || d.hair || d.tone || d.specs || d.fav) { if (d.who) edit = recast(edit.id, edit, d.who === '1'); if (d.hair) edit.h = +d.hair; if (d.tone) edit.c = +d.tone; if (d.specs) edit.g = !edit.g; if (d.fav) edit.f = d.fav; snd.play('tap'); drawEdit(); }
   else if (b.id === 'bPause') history.back(); else if (b.id === 'bView') toggleView();
 });
 

@@ -1,8 +1,8 @@
 // 辦公室平面：依座位圖配置。單位公尺，x 向東、z 向南。
-// 北牆由西到東：垃圾桶兩個、飲水機、茶水櫃（111 後面）、電器櫃和冰箱（116 後面）、文件櫃（301～603 後面）、比人高的文件櫃（102 後面）。
-// 西牆：文件櫃、大門（112 左邊）、文件櫃（101 後面）；南牆整面窗，離 801 那排椅背約兩塊磁磚（一塊 0.7）；603 和 102 中間一排矮櫃。
+// 北牆由西到東：影印機（111 後面的牆角）、垃圾桶兩個、飲水機、茶水櫃（111 後面）、電器櫃和冰箱（116 後面）、文件櫃（301～603 後面）、比人高的文件櫃（102 後面）。
+// 西牆：文件櫃、大門（112 左邊）、文件櫃（101 後面）；南牆整面窗，離 801 那排椅背約兩塊磁磚（一塊 0.7）；603 和 102 中間一排矮櫃，上面有一台桌上型影印機。
 // 中間的矮櫃和柱子靠近 808 那排，北側（117 後面）是大走道。
-// 東南角是陽台，和室內隔著 L 形落地窗（802 旁邊那面有拉門，開著可以走出去）。
+// 東南角是陽台，和室內隔著 L 形落地窗（802 旁邊那面有拉門，開著可以走出去），靠外面的牆角有一棵盆栽樹；再出去是馬路。
 // yaw 為面向角度，前方 = (sin yaw, cos yaw)：0 面南、PI 面北、PI/2 面東。
 export const ROOM = { x0: -11.4, x1: 9.4, z0: -6.1, z1: 6.1, h: 3 };
 export const DESK_W = 1.5, DESK_D = 0.75, SEAT_OFF = 0.45, DIV_H = 1.12, CAB_H = 1.08;
@@ -66,15 +66,17 @@ export const LOCKERS = [
   { ...R(-11.4, -10.95, 2.25, 4.15, 1.5, 'locker'), face: E, n: 2 },
   { ...R(4.2, 8, -6.1, -5.65, 1.75, 'locker'), face: S, n: 4 },
 ];
-export const PRINTER = R(8.55, 9.4, -6.1, -5.4, 1.05, 'printer');
+export const PRINTER = R(-11.32, -10.62, -6.1, -5.42, 1.05, 'printer'); // 正面朝南
+export const COPIER = { x: (CABINETS[2].x0 + CABINETS[2].x1) / 2, z: -4.2 }; // 矮櫃上的桌上型影印機，正面朝東
 export const SHELF = R(9.02, 9.4, -2.1, 1.2, 1.95, 'shelf');
-export const PLANTS = [R(-11.3, -10.8, -6, -5.5, 0.9, 'plant'), R(-11.3, -10.85, 0.1, 0.55, 0.9, 'plant'), R(8.05, 8.5, -5.95, -5.5, 0.9, 'plant'), R(8.85, 9.3, 5.55, 6, 0.9, 'plant'), R(8.85, 9.3, 1.85, 2.3, 0.9, 'plant'), R(4.45, 4.9, 5.55, 6, 0.9, 'plant')]; // 後三盆在陽台
+export const PLANTS = [R(-11.3, -10.85, 0.1, 0.55, 0.9, 'plant'), R(8.8, 9.25, -5.95, -5.5, 0.9, 'plant'), R(8.85, 9.3, 1.85, 2.3, 0.9, 'plant'), R(4.45, 4.9, 5.55, 6, 0.9, 'plant')]; // 後兩盆在陽台
+export const TREE = R(8.7, 9.26, 5.42, 5.98, 0.5, 'tree'); // 陽台外側牆角的盆栽樹，樹冠在頭頂上，不擋路也不擋視線
 export const DOOR = { z: -1.2, w: 1.7, h: 2.15 }; // 西牆
 // 陽台：x0、z0 是兩面落地窗的位置，外側到 ROOM 的東南角；gate 是拉門開口（z 範圍）
 export const BALC = { x0: 4.3, z0: 1.7, gate: [2.05, 3.15] };
 export const PANES = { w: R(BALC.x0 - 0.06, BALC.x0 + 0.06, BALC.z0, ROOM.z1, ROOM.h), n: R(BALC.x0, ROOM.x1, BALC.z0 - 0.06, BALC.z0 + 0.06, ROOM.h) };
 
-export const SOLIDS = [...DESKS, ...CABINETS, PILLAR, ...BINS, COOLER, PANTRY, APPLIANCE, FRIDGE, ...LOCKERS, PRINTER, SHELF, ...PLANTS, PANES.n, { ...PANES.w, z1: BALC.gate[0] }, { ...PANES.w, z0: BALC.gate[1] }];
+export const SOLIDS = [...DESKS, ...CABINETS, PILLAR, ...BINS, COOLER, PANTRY, APPLIANCE, FRIDGE, ...LOCKERS, PRINTER, SHELF, ...PLANTS, TREE, PANES.n, { ...PANES.w, z1: BALC.gate[0] }, { ...PANES.w, z0: BALC.gate[1] }];
 const SIGHT = [...DESKS, ...DIVIDERS, ...CABINETS, PILLAR, COOLER, PANTRY, APPLIANCE, FRIDGE, ...LOCKERS, PRINTER, SHELF]; // 玻璃看得穿，不算
 
 // 偷懶地點（站著的）
@@ -85,7 +87,7 @@ export const SPOTS = [
   { kind: 'gaze', x: 7.6, z: 5.65, yaw: S }, { kind: 'gaze', x: 5.4, z: 5.65, yaw: S }, { kind: 'gaze', x: -10.6, z: 5.65, yaw: S }, // 前兩個在陽台，太靠東邊老闆很難發現，站著不走就會贏；窗邊那個對著玻璃，不要正對窗框
 ];
 // 影印：走過去的人是在做正事，抓了算冤枉
-export const PRINT = { kind: 'print', x: 8.95, z: -4.95, yaw: N };
+export const PRINTS = [{ kind: 'print', x: -10.97, z: -4.98, yaw: N }, { kind: 'print', x: 4.52, z: COPIER.z, yaw: W }];
 // 老闆巡邏點
 export const PATROL = [
   [-7.9, -5.1], [-3.4, -5.2], [-0.6, -5.15], [2.6, -5.15], [6.6, -5.17], [8.6, -3.6], [8.3, 0.7], [6.8, 4.2], [4.2, 0.4], [4.65, -1.7], [3.82, 3.6],
