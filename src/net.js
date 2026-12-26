@@ -30,16 +30,17 @@ export async function join(code) {
 
 class Room {
   constructor(code, host, owner = uid) { Object.assign(this, { code, host, owner, uid, off: [], busy: 0 }); }
-  // f(種類, 內容)：info 房間狀態、seat 位子、p 誰還連著、s 畫面、end 結算、in 別人的動作、link 自己有沒有連上
+  // f(種類, 內容)：info 房間狀態、seat 位子、p 誰還連著、ready 誰準備好第幾場、s 畫面、end 結算、in 別人的動作、link 自己有沒有連上
   listen(f) {
     const on = (p, k = p) => this.off.push(onValue(at(this.code, p), (s) => f(k, s.val()), () => f('info', null)));
-    this.off.push(onValue(ref(db, '.info/connected'), (s) => { const ok = s.val() === true; f('link', ok); if (ok) this.here(); })); on('seat'); on('p');
+    this.off.push(onValue(ref(db, '.info/connected'), (s) => { const ok = s.val() === true; f('link', ok); if (ok) this.here(); })); on('seat'); on('p'); on('ready');
     if (this.host) { const g = (s) => f('in', [s.key, s.val()]); this.off.push(onChildAdded(at(this.code, 'in'), g), onChildChanged(at(this.code, 'in'), g)); } else { on('end'); on('s'); }
     on('info');
   }
   async here() { const p = at(this.code, `p/${uid}`); try { await onDisconnect(p).set(false); if (!this.gone) await set(p, true); } catch { /* 房間已經關了 */ } }
   // 換位子；被別人先坐走傳回 false
   async sit(id, old) { try { await update(at(this.code), { ...(old ? { [`seat/${old}`]: null } : {}), ...(id ? { [`seat/${id}`]: uid } : {}) }); return true; } catch { return false; } }
+  ready(st) { return set(at(this.code, `ready/${uid}`), st); }
   level(lv) { return set(at(this.code, 'info/lv'), lv); }
   start(st) { return update(at(this.code), { 'info/st': st, 'info/go': true, at: serverTimestamp(), s: null, end: null, in: null }); }
   finish(st, r) { return update(at(this.code), { 'info/go': false, s: null, in: null, end: JSON.stringify({ st, ...r }) }); }
@@ -50,7 +51,7 @@ class Room {
   send(s) { return this.put(`in/${uid}`, s); }
   async leave(seat) {
     this.gone = true; for (const f of this.off.splice(0)) f(); const p = at(this.code, `p/${uid}`);
-    try { await onDisconnect(p).cancel(); if (this.host) await remove(at(this.code)); else await update(at(this.code), { [`p/${uid}`]: null, [`in/${uid}`]: null, ...(seat ? { [`seat/${seat}`]: null } : {}) }); } catch { /* 已經斷線或關房 */ }
+    try { await onDisconnect(p).cancel(); if (this.host) await remove(at(this.code)); else await update(at(this.code), { [`p/${uid}`]: null, [`in/${uid}`]: null, [`ready/${uid}`]: null, ...(seat ? { [`seat/${seat}`]: null } : {}) }); } catch { /* 已經斷線或關房 */ }
   }
 }
 

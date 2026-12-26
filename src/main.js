@@ -93,7 +93,7 @@ function finish() {
 }
 function finishLive() {
   const { top, html } = room.results(sim), b = sim.mode === 'boss', win = top === sim.me.id || (b && sim.caught > 0); snd.music(false); snd.play(win ? 'win' : 'lose'); if (history.state?.s === 'pause') nav('result'); else history.replaceState({ s: 'result' }, '', '#result');
-  openSheet(`${html}${payroll()}<div class="btns h">${room.hosting() ? `<button class="go" data-act="live">${icon('again')}再一場</button>` : ''}<button class="go alt${room.hosting() ? '' : ' full'}" data-act="lobby">${icon('users')}回房間</button></div>`, true); $('.card', sheet).classList.add('live');
+  openSheet(`${html}${payroll()}<div class="btns h">${room.button('再一場', 'again')}<button class="go alt" data-act="lobby">${icon('users')}回房間</button></div>`, true); $('.card', sheet).classList.add('live');
   view.setFaces($$('[data-face]', sheet).map((cv) => ({ cv, id: cv.dataset.face, o: { pose: 'cheer', face: 'fun' } })));
 }
 async function share() {
@@ -268,7 +268,7 @@ async function act(a) {
   if (a === 'share') share();
   if (a === 'mkroom') { const b = $('[data-act=mkroom]'); b.disabled = true; $('b', b).textContent = '開房中'; room.make(); }
   if (a === 'invite') room.invite(); if (a === 'send' || a === 'link') room.share(a === 'link');
-  if (a === 'live') room.start(); if (a === 'lobby') toRoom(); if (a === 'close') { leaving = true; history.go(-2); } if (a === 'exit') { leaving = true; history.go(-2); }
+  if (a === 'live') room.start(); if (a === 'ready') { snd.play('tap'); room.ready(); } if (a === 'lobby') toRoom(); if (a === 'close') { leaving = true; history.go(-2); } if (a === 'exit') { leaving = true; history.go(-2); }
   if (a === 'over') { nav('play'); resume(); sim.finish(true); room.step(sim, 0); }
   if (a === 'pass') askPass();
   if (a === 'unlock') tryPass();
@@ -276,7 +276,7 @@ async function act(a) {
   if (a === 'paste') { nav('paste'); openSheet(`<h2>貼上名單</h2><textarea class="field" placeholder="111 王小明&#10;112 陳小美" aria-label="名單"></textarea><button class="go" data-act="import">套用</button>`); $('.field', sheet).focus(); }
   if (a === 'import') { const n = importText($('.field', sheet).value); if (!n) { $('.field', sheet).focus(); note('每行一位：分機 空格 姓名'); return; } view.makePeople(); history.back(); note(`已更新 ${n} 位`); }
 }
-let noteT; function note(t) { let e = $('#note'); if (!e) { e = document.createElement('div'); e.id = 'note'; e.setAttribute('role', 'status'); e.style.cssText = 'position:fixed;left:50%;bottom:calc(26px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ink);color:var(--paper);padding:9px 18px 10px;border-radius:13px;z-index:9;white-space:nowrap'; document.body.append(e); } e.textContent = t; e.hidden = false; clearTimeout(noteT); noteT = setTimeout(() => { e.hidden = true; }, 2000); }
+let noteT; function note(t) { let e = $('#note'); if (!e) { e = document.createElement('div'); e.id = 'note'; e.setAttribute('role', 'status'); e.style.cssText = 'position:fixed;left:50%;bottom:calc(26px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ink);color:var(--paper);padding:9px 18px 10px;border-radius:13px;z-index:9;white-space:nowrap;pointer-events:none'; document.body.append(e); } e.textContent = t; e.hidden = false; clearTimeout(noteT); noteT = setTimeout(() => { e.hidden = true; }, 2000); }
 addEventListener('click', (e) => {
   const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
   if (d.act) act(d.act); else if (d.go) { snd.unlock(); snd.play('tap'); goTo(d.go); }

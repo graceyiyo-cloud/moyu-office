@@ -93,10 +93,10 @@ svg{width:1.4em;height:1.4em;display:block}
 .chart{display:flex;min-width:760px;width:100%;container-type:inline-size;--u:calc(100cqw/814)}.half{position:relative;flex:none;width:calc(var(--w)*var(--u));height:calc(290*var(--u))}
 .seat{position:absolute;background:var(--paper);box-shadow:0 0 0 .75px var(--line),inset 0 0 0 .75px var(--line);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:calc(2*var(--u));padding:0;overflow:hidden}
 .seat i{font:400 calc(18.5*var(--u))/1 var(--ui);font-style:normal;color:var(--num)}.seat b{font:400 calc(20*var(--u))/1.1 var(--kai);white-space:nowrap;letter-spacing:.06em}.seat.tall b{writing-mode:vertical-rl;letter-spacing:.1em}
-button.seat:hover{background:#fdf0e2}.seat.on{background:#f3d3bf}.seat.none{background:#f3ecde}.seat.none i{opacity:.55}.seat.boss{background:#efe3cb}
+button.seat:hover{background:#fdf0e2}.seat.on{background:#f3d3bf}.seat.none{background:#f3ecde}.seat.none i{opacity:.55}.seat.boss:not(.on,.took){background:#efe3cb}
 .seat em{position:absolute;right:1%;top:3%;font:700 calc(16.5*var(--u))/1 var(--kai);color:var(--seal);border:calc(2*var(--u)) solid var(--seal);border-radius:calc(5*var(--u));padding:calc(1.2*var(--u)) calc(1.6*var(--u)) calc(2.4*var(--u));transform:rotate(-9deg);background:rgba(253,240,234,.9)}.seat.tall em{top:auto;bottom:1.5%}.seat.tall:has(em){justify-content:flex-start;padding-top:calc(5*var(--u))}
 .go{align-self:center;background:var(--seal);color:#fff;border-radius:16px;height:56px;padding:0 30px;font-size:19px;box-shadow:0 3px 0 #8d2c20;flex:none;display:flex;align-items:center;gap:10px}.go:active{transform:translateY(2px);box-shadow:none}.go:disabled{background:#cbbda6;box-shadow:none}
-.go.alt{background:var(--oat);color:var(--ink);box-shadow:0 3px 0 #d3c4aa}
+.go.alt{background:var(--oat);color:var(--ink);box-shadow:0 3px 0 #d3c4aa}.body>.go.alt{background:var(--paper)}
 
 #sheet{position:fixed;inset:0;display:grid;place-items:center;background:rgba(64,54,47,.42);padding:calc(14px + var(--st)) calc(14px + var(--sr)) calc(14px + var(--sb)) calc(14px + var(--sl));z-index:5}
 .face{width:112px;height:112px;border-radius:50%;background:#e3e8d8;display:block;flex:none}

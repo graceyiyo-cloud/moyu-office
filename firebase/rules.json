@@ -33,6 +33,13 @@
             ".validate": "newData.isString() && newData.val().length < 60 && $id.matches(/^([0-9]{3}|boss)$/)"
           }
         },
+        // 準備好要玩第幾場，只有自己能寫；場次一換就自動算沒準備
+        "ready": {
+          "$uid": {
+            ".write": "auth != null && auth.uid === $uid && root.child('rooms').child($code).child('host').exists()",
+            ".validate": "newData.isNumber()"
+          }
+        },
         // 每個人的動作，只有自己能寫
         "in": {
           "$uid": {

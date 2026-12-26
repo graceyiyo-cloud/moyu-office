@@ -21,12 +21,14 @@ export async function enter(code, push) {
   const me = ++seq; if (push) url(code); ui.show('room');
   try { const N = await load(), r = await N.join(code); if (me !== seq) { if (r?.leave && !r.host) r.leave(); return; } if (!r || r === 'old') { ui.note(r ? '版本不同，請重新整理' : '沒有這間房'); history.back(); return; } begin(r); } catch { if (me === seq) { ui.note('連不上，請檢查網路'); history.back(); } }
 }
-function begin(r) { R = { net: r, seats: {}, p: {}, info: null, st: 0, tried: false, linked: true, done: 0 }; r.listen(hear); }
+function begin(r) { R = { net: r, seats: {}, p: {}, ok: {}, ask: 0, info: null, st: 0, tried: false, linked: true, done: 0 }; r.listen(hear); }
 // 離開畫面就離開房間；開房的人離開，房間就關掉
 export function leave() { seq++; if (!R) return; const r = R; R = null; idle(); r.net.leave(mine(r)); }
 const mine = (r = R) => Object.keys(r.seats).find((k) => r.seats[k] === r.net.uid) || null;
 const here = (id) => { const u = R.seats[id]; return !!u && (u === R.net.uid || R.p[u] === true); }; // 位子上的人還連著
 const crew = () => Object.keys(R.seats).filter(here), count = () => crew().length;
+// 準備：記的是「準備好第幾場」，場次一換就自動算沒準備。開房的人不用按，他按的是開始
+const set = (u) => u === R.net.owner || R.ok[u] === (R.info.st || 0) + 1, waiting = () => crew().filter((id) => !set(R.seats[id])).length;
 export const guests = () => (R ? Object.entries(R.p).filter(([u, v]) => v && u !== R.net.uid).length : 0);
 
 function hear(k, v) {
@@ -37,12 +39,13 @@ function hear(k, v) {
   if (k === 'end') { R.end = v; if (live && v && !S.over) over(S, v); return; }
   if (k === 'seat') { R.seats = v || {}; if (!R.tried) { R.tried = true; const s = store.liveSeat; if (!mine() && s && s !== 'boss' && !here(s)) sit(s); } }
   if (k === 'p') R.p = v || {};
+  if (k === 'ready') R.ok = v || {};
   if (k === 'info') {
     if (!v) { const was = R; R = null; idle(); was.net.gone = true; was.net.leave(); ui.gone(); return; }
     const old = R.info; R.info = v; if (!hosting()) { if (v.go && v.st !== R.st && mine() && (!old || !old.go || old.st !== v.st)) join(); else if (!v.go && live && !S.over) setTimeout(() => { const g = ui.game(); if (R && g?.live && !ui.sim().over && !(R.info.go && R.info.st === R.st)) { ui.note('這一場中斷了'); ui.toRoom(); } }, 1500); }
   }
   if (live && hosting() && !S.over && (k === 'seat' || k === 'p')) S.crew([...new Set([S.me === S.boss ? 'boss' : S.me.id, ...crew()])]);
-  if (ui.state() === 'room') ui.show('room');
+  if (ui.state() === 'room') ui.show('room'); else if (R.info) { const q = '.card.live [data-b]', b = $(q), h = button('再一場', 'again'); if (b && !h.includes(`data-b="${b.dataset.b}"`)) { const f = document.activeElement === b; b.outerHTML = h; if (f) $(q).focus(); } }
 }
 async function sit(id) {
   if (!R || R.sitting) return; const old = mine(); if (old === id) return; R.sitting = true; const ok = await R.net.sit(id, old); if (!R) return; R.sitting = false; if (ok) { store.liveSeat = id; save(); } else if (R.info) ui.note('這個位子有人坐了');
@@ -53,9 +56,12 @@ const over = (S, v) => { try { const r = JSON.parse(v); if (r.st === R.st) S.set
 function run(sim) { tick = beat = 0; sent = ''; R.done = 0; R.lost = false; ui.start(sim, R.info.lv); wake(true); }
 function join() { const me = mine(); if (!me || !R.info?.go) return; R.st = R.info.st; run(new Mirror({ me, hunt: here('boss'), level: R.info.lv, favs: favs() })); }
 export function start() {
-  if (!R || !mine()) return; if (!hosting()) { join(); return; } const st = R.st = (R.info.st || 0) + 1; R.info = { ...R.info, st, go: true };
+  if (!R || !mine()) return; if (!hosting()) { join(); return; }
+  const n = waiting(), t = Date.now() - R.ask; if (n && !(t > 600 && t < 3500)) { if (t > 600) { R.ask = Date.now(); ui.note(`還有 ${n} 人沒準備，再按一次直接開始`); } return; } R.ask = 0; // 有人一直不按，也不會卡住大家
+  const st = R.st = (R.info.st || 0) + 1; R.info = { ...R.info, st, go: true };
   R.net.start(st).catch(() => ui.note('連線不穩，請再試一次')); run(new Live({ me: mine(), crew: crew(), level: R.info.lv, favs: favs() }));
 }
+export function ready() { if (!R?.info || !mine() || hosting()) return; R.net.ready(set(R.net.uid) ? null : (R.info.st || 0) + 1).catch(() => ui.note('連線不穩，請再試一次')); }
 // 每一格之後呼叫：開房的人廣播，其他人傳自己的動作
 export function step(sim, dt) {
   if (!R) return; tick += dt; beat += dt;
@@ -75,12 +81,16 @@ async function wake(yes) { try { if (yes) lock = await navigator.wakeLock?.reque
 
 // ── 畫面 ──
 export const lobby = () => ui.page('連線', `<div class="cells two lob"><button data-act="mkroom"><em>找大家來</em><b>開房間</b></button><label><em>輸入房號</em><input class="code" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="off" enterkeyhint="go" placeholder="0000" aria-label="房號"></label></div>`);
+// 開始、準備的按鈕，房間和結算畫面共用。word：可以開始時的字
+export function button(word, ic) {
+  const n = waiting(), i = ic ? icon(ic) : '', [t, a, c] = !mine() ? ['先選座位'] : hosting() ? (n ? [`等 ${n} 人準備`, 'live', ' alt'] : [i + word, 'live', '']) : R.p[R.net.owner] !== true ? ['開房的人不在'] : R.info.go ? ['加入', 'live', ''] : set(R.net.uid) ? [`${icon('check')}已準備`, 'ready', ' alt'] : [ic ? i + word : '準備', 'ready', ''];
+  return `<button class="go${c || ''}" data-act="${a || ''}" data-b="${a || ''}${c || ''}${n}"${a === 'ready' ? ` aria-pressed="${!!c}"` : ''}${a ? '' : ' disabled=""'}>${t}</button>`;
+}
 export function room() {
   if (!R?.info) return ui.page('房間', '<p class="wait" role="status">連線中</p>'); const me = mine(), I = R.info, boss = here('boss'), host = hosting(), spy = me === 'boss', L = boss ? LIVE.days.map((d) => DAYS[d]) : BOSSES;
   // 老闆不知道哪些位子是真人，只看得到人數
-  const cell = (s) => { const id = s.boss ? 'boss' : s.id, u = R.seats[id], took = !!u && u !== R.net.uid && here(id), see = took && (!spy || s.boss); return { cls: u === R.net.uid ? 'on' : see ? 'took' : '', off: see, note: see ? '，有人坐了' : s.boss && !boss ? '，現在是電腦' : '', html: s.boss ? `<small>${boss ? '真人' : '電腦'}</small>` : see ? `<u>${icon('person')}</u>` : '' }; };
-  const go = !me ? ['先選座位', 0] : host ? ['開始', 1] : R.p[R.net.owner] !== true ? ['開房的人不在', 0] : I.go ? ['加入', 1] : ['等開房的人開始', 0];
-  return ui.page(`房間 ${R.net.code}<small>${count()} 人</small>`, `<div class="cells seg">${L.map((b, i) => `<button data-lv="${i}" class="${i === I.lv ? 'on' : ''}" aria-pressed="${i === I.lv}" ${host ? '' : 'disabled'}><b>${ui.esc(called(b.n))}</b><small>${b.note}</small></button>`).join('')}</div><div class="scroll">${ui.chart(cell, 'button', true)}</div><button class="go" data-act="live" ${go[1] ? '' : 'disabled'}>${go[0]}</button>`, locked() ? `<button class="ic" data-act="invite" aria-label="邀請">${icon('invite')}</button><button class="ic" data-act="pass" aria-label="輸入密語">${icon('lock')}</button>` : `<button class="pill" data-act="invite">${icon('invite')}邀請</button>`);
+  const cell = (s) => { const id = s.boss ? 'boss' : s.id, u = R.seats[id], took = !!u && u !== R.net.uid && here(id), see = took && (!spy || s.boss), own = u === R.net.uid, ok = (see || own) && !(own && host) && set(u); return { cls: u === R.net.uid ? 'on' : see ? 'took' : '', off: see, note: see ? `，有人坐了${ok ? '，準備好了' : ''}` : s.boss && !boss ? '，現在是電腦' : '', html: `${s.boss ? `<small>${boss ? '真人' : '電腦'}</small>` : ''}${ok || (see && !s.boss) ? `<u>${icon(ok ? 'check' : 'person')}</u>` : ''}` }; };
+  return ui.page(`房間 ${R.net.code}<small>${count()} 人</small>`, `<div class="cells seg">${L.map((b, i) => `<button data-lv="${i}" class="${i === I.lv ? 'on' : ''}" aria-pressed="${i === I.lv}" ${host ? '' : 'disabled'}><b>${ui.esc(called(b.n))}</b><small>${b.note}</small></button>`).join('')}</div><div class="scroll">${ui.chart(cell, 'button', true)}</div>${button('開始')}`, locked() ? `<button class="ic" data-act="invite" aria-label="邀請">${icon('invite')}</button><button class="ic" data-act="pass" aria-label="輸入密語">${icon('lock')}</button>` : `<button class="pill" data-act="invite">${icon('invite')}邀請</button>`);
 }
 export async function invite() { if (!R) return; ui.nav('invite'); const N = await load(); ui.sheet(`<button class="ic share" data-act="back" aria-label="關閉">${icon('x')}</button><h2>房號 ${R.net.code}</h2><div class="qr">${N.qr(link())}</div><div class="btns h"><button class="go" data-act="send">${icon('share')}分享</button><button class="go alt" data-act="link">${icon('copy')}複製連結</button></div>`); }
 export async function share(copy) {
