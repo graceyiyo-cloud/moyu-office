@@ -195,4 +195,6 @@ export function findPath(from, to) {
   if (!out.length) out.push(pts[pts.length - 1]);
   return out;
 }
+// 玩家可以貼著家具站，直接走會切過桌角，所以先退回最近的走道再出發
+export const wayFrom = (p, to) => { const w = findPath(p, to), c = nearestFree(p.x, p.z); if (c && !walkable(p, w[0])) w.unshift({ x: cx(c[0]), z: cz(c[1]) }); return w; };
 export const standPoint = (s) => { const c = nearestFree(s.sx - Math.sin(s.yaw) * 0.55, s.sz - Math.cos(s.yaw) * 0.55); return { x: cx(c[0]), z: cz(c[1]) }; };

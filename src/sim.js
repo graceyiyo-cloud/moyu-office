@@ -1,5 +1,5 @@
 // 遊戲規則，不碰畫面。畫面每格呼叫 step(dt, input)，再讀 boss、staff、events。
-import { SEATS, SPOTS, PRINTS, PATROL, seatById, clamp, wrap, dist, collide, sight, findPath, standPoint } from './layout.js';
+import { SEATS, SPOTS, PRINTS, PATROL, seatById, clamp, wrap, dist, collide, sight, findPath, wayFrom, standPoint } from './layout.js';
 import { KINDS, SEAT_KINDS, DAYS, DAY_LEN, OVER_LEN, OVER_ADD, BOSSES, STAFF_LEN, WORK, FEEL, PAY, AWAY, SAY, OOPS, YELL, favDefault } from './data.js';
 
 const D = Math.PI / 180, SIT_EYE = 1.2, STAND_EYE = 1.6, CROUCH = 0.92;
@@ -27,7 +27,7 @@ export class Sim {
   // 這個位子由真人來坐：摸魚值、工作、起疑、警告都記在自己身上。tired 是每一招還剩幾成新鮮
   enroll(e) {
     e.me = true; e.cool = 1e9; if (!this.players.includes(e)) this.players.push(e);
-    return Object.assign(e, { sus: 0, fun: 0, work: WORK.start, tired: {}, strikes: 0, awayT: 0, lock: 0, standT: 0, sinceVisit: this.cfg.visit ? this.cfg.visit - this.rand(...this.cfg.first) : 0, call: false, seen: false, rise: false, ctx: null, ctxOn: false, funBy: {}, coughCd: 0 });
+    return Object.assign(e, { sus: 0, fun: 0, work: WORK.start, tired: {}, strikes: 0, awayT: 0, lock: 0, standT: 0, home: false, held: false, sinceVisit: this.cfg.visit ? this.cfg.visit - this.rand(...this.cfg.first) : 0, call: false, seen: false, rise: false, ctx: null, ctxOn: false, funBy: {}, coughCd: 0 });
   }
   emit(t, o = {}) { this.events.push({ t, ...o }); }
   rand(a, b) { return a + (b - a) * this.rng(); }
@@ -263,21 +263,25 @@ export class Sim {
     for (const e of this.staff) if (!e.me && e.sit && e.state !== 'scold') { const d = dist(me, e); if (d < 1.15) put({ kind: 'chat', n: '聊天', look: e, who: e.id }, d + 0.1); }
     return best;
   }
-  stepMe(dt, input, me = this.me) { me.head *= 1 - Math.min(1, dt * 6); if (this.free(dt, me)) { this.control(dt, input, me); this.feel(dt, me); } }
+  stepMe(dt, input, me = this.me) { me.head *= 1 - Math.min(1, dt * 6); if (input.home) this.homeward(me, input); if (this.free(dt, me)) { this.control(dt, input, me); this.feel(dt, me); } }
   // 被罵的時候不能動
   free(dt, me) { if (me.lock <= 0) return true; me.lock -= dt; me.v = 0; if (me.lock <= 0) me.state = 'work'; me.seen = false; return false; }
+  // 「回座位」：按一下自己走回去坐下，再按一次或推搖桿就停。按的時候搖桿還沒放開不算，不然一按就取消（held）
+  homeward(me, input) { if (me.sit && !me.ctxOn) return; me.home = !me.home; me.path = null; me.held = me.home && Math.hypot(input.mx || 0, input.mz || 0) > 0.2; }
+  stroll(dt, me) { me.path ||= wayFrom(me, standPoint(me.seat)); me.vx = me.vz = 0; if (this.follow(me, dt, 2.35)) { this.sitDown(me); me.home = false; me.ctx = null; this.emit('sit', { home: true }); } }
   // 操作：起身、坐下、摸魚、走路
   control(dt, input, me) {
-    const mv = Math.hypot(input.mx || 0, input.mz || 0); let want = null, ctx = null;
+    let mv = Math.hypot(input.mx || 0, input.mz || 0), want = null, ctx = null;
+    if (me.held) { if (mv > 0.2) mv = 0; else me.held = false; } if (me.home && mv > 0.45) { me.home = false; me.path = null; }
     if (me.sit && !me.ctxOn) {
       me.standT = mv > 0.45 ? me.standT + dt : 0; if (me.standT > 0.22) { me.standT = 0; me.sit = false; Object.assign(me, standPoint(me.seat)); me.state = 'work'; me.kind = null; this.emit('stand'); }
       else if (input.hold && SEAT_KINDS.includes(input.hold)) want = input.hold;
-    } else if (!me.ctxOn) { ctx = me.ctx = this.findCtx(me); if (input.ctx && ctx) { if (ctx.kind === 'sit') { this.sitDown(me); me.state = 'work'; this.emit('sit'); input.ctx = false; me.ctx = null; } else { me.ctxOn = ctx; me.from = { x: me.x, z: me.z }; } } }
+    } else if (!me.ctxOn) { ctx = me.ctx = this.findCtx(me); if (input.ctx && ctx) { me.home = false; me.path = null; if (ctx.kind === 'sit') { this.sitDown(me); me.state = 'work'; this.emit('sit'); input.ctx = false; me.ctx = null; } else { me.ctxOn = ctx; me.from = { x: me.x, z: me.z }; } } }
     if (me.ctxOn) { ctx = me.ctxOn; if (!input.ctx) { if (ctx.sit) { me.sit = false; Object.assign(me, me.from); } me.ctxOn = null; } else { want = ctx.kind; if (ctx.x !== undefined) { me.x = ctx.x; me.z = ctx.z; me.yaw = ctx.yaw; } if (ctx.look) turn(me, Math.atan2(ctx.look.x - me.x, ctx.look.z - me.z), 9 * dt); me.sit = !!ctx.sit; me.v = 0; } }
     if (want) { if (me.kind !== want || me.state !== 'slack') { me.state = 'slack'; me.kind = want; this.emit('slack', { kind: want }); } }
     else if (me.state === 'slack') { me.state = 'hide'; me.timer = KINDS[me.kind].hide * FEEL.hide; }
     if (me.state === 'hide') { me.timer -= dt; if (me.timer <= 0) { me.state = 'work'; me.kind = null; } }
-    if (!me.sit && !me.ctxOn && me.state !== 'hide') { this.move(me, input, dt, 2.35, me.seat.id); } else if (me.sit && !me.ctxOn) me.v = 0;
+    if (!me.sit && !me.ctxOn && me.state !== 'hide') { if (me.home) this.stroll(dt, me); else this.move(me, input, dt, 2.35, me.seat.id); } else if (me.sit && !me.ctxOn) me.v = 0;
   }
   // 感受：摸魚值、工作進度、老闆有沒有起疑
   feel(dt, me) {

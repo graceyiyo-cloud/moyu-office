@@ -17,7 +17,7 @@ export class View {
     this.fill = new THREE.DirectionalLight('#fff6ec', 0.75); this.fill.position.set(-7, 6, -9.3); s.add(this.fill);
     this.torch = new THREE.SpotLight('#fff1c9', 0, 11, 0.5, 0.6, 1.1); s.add(this.hemi, this.sun, this.sun.target, this.torch, this.torch.target);
     this.W = buildWorld(s); this.people = {}; this.makePeople();
-    this.rig = { yaw: 2.4, pitch: 0.7, dist: 6, x: 0, y: 1, z: 0, ox: 0, oz: 0, look: 0, fp: 0 }; this.faces = []; this.fps = false; this.dark = 0; this.day = 0; this.shake = 0; this.dpr = Math.min(devicePixelRatio || 1, 2); this.slow = 0; this.parts = [];
+    this.rig = { yaw: 2.4, pitch: 0.7, dist: 6, x: 0, y: 1, z: 0, ox: 0, oz: 0, look: 0, fp: 0 }; this.aim = null; this.faces = []; this.fps = false; this.dark = 0; this.day = 0; this.shake = 0; this.dpr = Math.min(devicePixelRatio || 1, 2); this.slow = 0; this.parts = [];
     const ring = (a, b, col, o) => { const m = new THREE.Mesh(new THREE.RingGeometry(a, b, 56), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: o, depthWrite: false, toneMapped: false })); m.rotation.x = -Math.PI / 2; m.position.y = 0.015; m.visible = false; s.add(m); return m; };
     this.noise = ring(0.965, 1, '#8b6f55', 0.4); this.mark = ring(0.4, 0.47, '#c4573a', 0.95); this.meRing = ring(0.3, 0.35, '#6f8f6c', 0.8);
     this.bits = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.09, 0.065), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, toneMapped: false }), 60); this.bits.count = 0; this.bits.frustumCulled = false; s.add(this.bits);
@@ -37,7 +37,7 @@ export class View {
   burst(x, z) { for (let i = 0; i < 26; i++) { const a = Math.random() * 7, v = 1 + Math.random() * 2; this.parts.push({ x, y: 1.3, z, vx: Math.sin(a) * v, vy: 2 + Math.random() * 2.4, vz: Math.cos(a) * v, r: Math.random() * 7, s: 4 + Math.random() * 8, t: 1.3, c: ['#fdfaf2', '#e2b8a8', '#c4573a', '#a9bfa2', '#f0d58c'][i % 5] }); } }
   screen(x, y, z) { const v = this.v ||= new THREE.Vector3(); v.set(x, y, z).project(this.cam); return { x: (v.x + 1) / 2 * this.w, y: (1 - v.y) / 2 * this.h, ok: v.z < 1 && Math.abs(v.x) < 1.1 && Math.abs(v.y) < 1.15 }; }
   begin(sim) { // 開場鏡頭直接就位
-    const m = sim.me, g = this.rig; g.yaw = m.yaw; [g.p0, g.dist] = sim.mode === 'staff' ? (this.w < this.h ? [1.06, 7.6] : [0.8, 6.4]) : [0.8, 6.4]; g.pitch = g.p0; g.ox = g.oz = 0; g.x = m.x; g.z = m.z; g.y = 1; for (const k in this.people) { this.people[k].px = null; this.people[k].cur = null; this.people[k].head.visible = true; } this.setCone(sim.mode === 'staff' && sim.cfg.cone ? sim.cfg.fov : 0); this.parts = [];
+    const m = sim.me, g = this.rig; this.aim = null; g.yaw = m.yaw; [g.p0, g.dist] = sim.mode === 'staff' ? (this.w < this.h ? [1.06, 7.6] : [0.8, 6.4]) : [0.8, 6.4]; g.pitch = g.p0; g.ox = g.oz = 0; g.x = m.x; g.z = m.z; g.y = 1; for (const k in this.people) { this.people[k].px = null; this.people[k].cur = null; this.people[k].head.visible = true; } this.setCone(sim.mode === 'staff' && sim.cfg.cone ? sim.cfg.fov : 0); this.parts = [];
   }
   frame(dt, sim, o) { // o: {demo, input, zoom}
     const g = this.rig, me = sim.me, b = sim.boss, staffMode = sim.mode === 'staff'; this.time = (this.time || 0) + dt;
@@ -48,8 +48,9 @@ export class View {
     const fp = this.fps && !o.demo; g.fp += ((fp ? 1 : 0) - g.fp) * Math.min(1, dt * 8); if (fp && g.fp > 0.995) g.fp = 1; if (!fp && g.fp < 0.005) g.fp = 0;
     if (o.demo) { g.yaw += dt * 0.07; g.pitch = 0.6; g.dist = this.w < this.h ? 15 : 11.5; g.x = -1; g.z = 0.2; g.y = 0.6; } else {
       const k = Math.min(1, dt * 7); g.x += (pm.px - g.x) * k; g.z += (pm.pz - g.z) * k; g.y += ((staffMode && me.sit ? 0.95 : 1.05) - g.y) * k;
-      if (o.moving > 0.2 && this.time - g.look > 1.1 && !(staffMode && me.sit)) { const d = wrap(Math.atan2(o.mx, o.mz) - g.yaw); if (Math.abs(d) < 2.5) g.yaw = wrap(g.yaw + d * dt * (fp ? 1.6 : 0.95) * o.moving); }
+      if (o.moving > 0.2 && this.time - g.look > 1.1 && !(staffMode && me.sit)) { const d = wrap(Math.atan2(o.mx, o.mz) - g.yaw); if (o.auto || Math.abs(d) < 2.5) g.yaw = wrap(g.yaw + d * dt * (fp ? 1.6 : 0.95) * o.moving); }
     }
+    if (this.aim !== null) { const d = wrap(this.aim - g.yaw); g.yaw = wrap(g.yaw + d * Math.min(1, dt * 5)); if (Math.abs(d) < 0.02 || !me.sit || this.time - g.look < 0.1) this.aim = null; } // 走回座位後轉回來面向桌子，自己拖鏡頭就不轉
     // 坐著摸魚時，鏡頭往老闆的方向帶一點，直向畫面才看得到他走過來
     let ox = 0, oz = 0; if (staffMode && me.sit && !fp && !o.demo && b.st !== 'sit') { const d = dist(b, me) || 1, w = clamp(1.3 - d / 8, 0, 1) * Math.min(1.3, d * 0.4) / d; ox = (b.x - me.x) * w; oz = (b.z - me.z) * w; }
     { const k = Math.min(1, dt * 1.7); g.ox += (ox - g.ox) * k; g.oz += (oz - g.oz) * k; } const cx = g.x + g.ox, cz = g.z + g.oz;

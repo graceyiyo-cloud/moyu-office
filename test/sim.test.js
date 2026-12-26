@@ -1,11 +1,11 @@
-// 難度與規則檢查。node test/sim.test.js [human1|human2|boss|staff|worker|rules|trips|names|looks|live1|live2]，不指定就同時跑全部。
+// 難度與規則檢查。node test/sim.test.js [human1|human2|boss|staff|worker|rules|trips|home|names|looks|live1|live2]，不指定就同時跑全部。
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { Sim } from '../src/sim.js';
 import { BossBot, StaffBot } from '../src/bot.js';
 import { HumanBoss, HUMANS, HumanStaff, WORKERS } from './human.js';
 import { DAYS, BOSSES, KINDS, SEAT_KINDS, SAY, OOPS, YELL, HEAR, PAY } from '../src/data.js';
-import { SEATS, SPOTS, PRINTS, PATROL, dist, findPath, isOpen, standPoint } from '../src/layout.js';
+import { ROOM, SEATS, SPOTS, PRINTS, PATROL, dist, findPath, isOpen, standPoint, wayFrom } from '../src/layout.js';
 const part = process.argv[2], dt = 1 / 24, N = 14;
 const avg = (a) => a.reduce((x, y) => x + y, 0) / a.length, pct = (a) => `${Math.round(avg(a) * 100)}%`;
 let bad = 0; const ok = (c, m) => { if (!c) { bad++; console.log('✗', m); } };
@@ -15,7 +15,7 @@ const page = () => { const mem = {}; globalThis.localStorage = { getItem: (k) =>
 
 if (!part) {
   const f = fileURLToPath(import.meta.url);
-  const codes = await Promise.all(['human1', 'human2', 'boss', 'staff', 'worker', 'rules', 'trips', 'names', 'looks', 'live1', 'live2'].map((p) => new Promise((res) => { let o = ''; const c = spawn(process.execPath, [f, p]); c.stdout.on('data', (d) => { o += d; }); c.stderr.on('data', (d) => { o += d; }); c.on('close', (x) => { console.log(o.trimEnd()); res(x); }); })));
+  const codes = await Promise.all(['human1', 'human2', 'boss', 'staff', 'worker', 'rules', 'trips', 'home', 'names', 'looks', 'live1', 'live2'].map((p) => new Promise((res) => { let o = ''; const c = spawn(process.execPath, [f, p]); c.stdout.on('data', (d) => { o += d; }); c.stderr.on('data', (d) => { o += d; }); c.on('close', (x) => { console.log(o.trimEnd()); res(x); }); })));
   bad = codes.filter(Boolean).length; console.log(bad ? `失敗 ${bad} 段` : '全部通過');
 }
 if (part === 'human1' || part === 'human2') { console.log('當老闆（擬真玩家，只靠畫面和聲音）：抓到 冤枉（過關率）熟練／普通／隨興');
@@ -40,6 +40,24 @@ if (part === 'rules') {
   for (const level of [0, 1, 2]) { let c = 0; const x = new Sim({ mode: 'staff', level, seat: '305', seed: level + 5 }), add = () => { c += x.events.filter((e) => e.t === 'npc').length; }; run(x, () => { add(); return { hold: 'snack' }; }); add(); ok(x.strikes > 0, `${BOSSES[level].n}：玩家沒被抓到，薪水沒測到`); ok(pay(x, c + x.strikes, BOSSES[level].n).find((r) => r.ids.includes('305')).pay === PAY.day - PAY.cut * x.strikes, `${BOSSES[level].n}：玩家的薪水不對`); }
   s = new Sim({ mode: 'boss', level: 0, seed: 6 }); s.byId['305'].caught = 12; ok(s.payroll().at(-1).pay === 0 && s.payroll().at(-1).ids.join() === '305', '被抓超過 10 次薪水變成負的');
   console.log('規則：空玩、認真上班、不理老闆一直按、站在咖啡機前或陽台不走、亂抓、起身坐下、薪水排名，已檢查');
+}
+if (part === 'home') { // 「回座位」：從哪裡都走得回去、不穿過家具，推搖桿就停
+  const S = 0.1, W = Math.round((ROOM.x1 - ROOM.x0) / S), H = Math.round((ROOM.z1 - ROOM.z0) / S), P = (i, j) => ({ x: ROOM.x0 + (i + 0.5) * S, z: ROOM.z0 + (j + 0.5) * S }), a = standPoint(SEATS.find((s) => s.id === seats[0])), q = [[Math.floor((a.x - ROOM.x0) / S), Math.floor((a.z - ROOM.z0) / S)]], seen = new Set([q[0].join()]), at = []; // 玩家走得到的每個位置
+  while (q.length) { const [i, j] = q.pop(); at.push(P(i, j)); for (const [m, n] of [[i + 1, j], [i - 1, j], [i, j + 1], [i, j - 1]]) { const p = P(m, n), k = `${m},${n}`; if (!seen.has(k) && isOpen(p.x, p.z, 0.235)) { seen.add(k); q.push([m, n]); } } }
+  ok(at.length > 9000, `只走得到 ${at.length} 個位置`); let hit = 0, lost = 0; at.forEach((p, k) => { if (k % 3) return; const s = SEATS.find((o) => o.id === seats[k % seats.length]), g = standPoint(s); let c = p; for (const w of wayFrom(p, g)) { const d = dist(c, w); for (let t = 0; t <= d; t += 0.05) if (!isOpen(c.x + (w.x - c.x) * t / d, c.z + (w.z - c.z) * t / d, 0.2)) { hit++; break; } c = w; } if (dist(c, g) > 0.1) lost++; }); ok(!hit && !lost, `回座位的路：${hit} 條穿過家具、${lost} 條走不到`);
+  const up = (seat, o = {}) => { const s = new Sim({ mode: 'staff', level: 0, seat, seed: 5, ...o }), b = s.boss; s.stepBossAI = () => {}; b.st = 'sit'; for (let i = 0; i < 12; i++) s.step(dt, { mz: 1 }); ok(!s.me.sit, `${seat} 站不起來`); return s; }, go = (s, input, sec = 14) => { let t = 0; while (!s.me.sit && (t += dt) < sec) { const x = s.me.x, z = s.me.z; s.step(dt, input(t)); if (!s.me.sit) ok(Math.hypot(s.me.x - x, s.me.z - z) < 2.4 * dt + 1e-6, '走太快'); } return t; }, tap = (more = {}) => { let n = 0; return () => ({ ...more, home: !n++ }); }, desk = (s) => s.me.sit && !s.me.home && s.me.state === 'work' && s.me.x === s.me.seat.sx && s.me.z === s.me.seat.sz && s.me.yaw === s.me.seat.yaw;
+  let far = 0; seats.forEach((id, k) => { for (let i = 0; i < 6; i++) { const s = up(id); Object.assign(s.me, at[(k * 1237 + i * 4001) % at.length]); far = Math.max(far, go(s, tap())); ok(desk(s), `${id} 沒有坐回自己的位子`); ok(s.events.some((e) => e.t === 'sit'), '坐下沒有通知畫面'); } });
+  for (const id of ['101', '808']) {
+    let s = up(id), i = 0; Object.assign(s.me, at[4000]); go(s, () => ({ mx: 0.9, home: !i++ })); ok(desk(s), '搖桿還沒放開就取消了'); for (let n = 0; n < 24; n++) s.step(dt, { mx: 0.9 }); ok(desk(s), '坐下後被還沒放開的搖桿帶起來'); s.step(dt, {}); for (let n = 0; n < 12; n++) s.step(dt, { mx: 0.9 }); ok(!s.me.sit, '放開再推搖桿卻站不起來');
+    s = up(id); Object.assign(s.me, at[4000]); go(s, tap(), 0.5); ok(s.me.home && s.me.v > 2, '按了沒有走'); s.step(dt, { mx: 1 }); ok(!s.me.home && !s.me.path, '推搖桿沒有停'); go(s, tap(), 0.5); go(s, tap(), 0.3); ok(!s.me.home && s.me.v < 0.1, '再按一次沒有停');
+    s = up(id); Object.assign(s.me, at[4000]); go(s, tap(), 0.5); s.strike('seen', s.me); const x = s.me.x; for (let n = 0; n < 24; n++) s.step(dt, {}); ok(s.me.x === x && s.me.lock > 0, '被罵的時候還在走'); go(s, () => ({})); ok(desk(s), '被罵完沒有繼續走回去');
+    s = up(id); Object.assign(s.me, at[4000]); s.strike('seen', s.me); go(s, tap()); ok(desk(s), '被罵的時候按，罵完沒有走回去');
+    s = up(id); const c = SPOTS.find((p) => p.kind === 'coffee'); Object.assign(s.me, { x: c.x, z: c.z }); for (let n = 0; n < 24; n++) s.step(dt, { ctx: true }); ok(s.me.state === 'slack', '沒有開始泡咖啡'); go(s, tap()); ok(desk(s), '泡咖啡到一半按，沒有走回去');
+    s = up(id); s.sitDown(s.me); s.step(dt, { home: true }); ok(desk(s), '坐著的時候按有反應');
+  }
+  const { match, seats: all } = await import('./net.js'); let back = 0; // 連線：開房的人和其他人都用，別人看到的要一樣
+  for (const lag of [0.08, 0.18]) { const crew = [all[2], all[9], all[20]], was = {}; match({ crew, lag, seed: 9, bot: (s, id, i) => { let t = 0, on = false; return { input: (d) => { t += d; if (t % 24 < 5) { on = false; return { mx: Math.sin(t + i), mz: Math.cos(t * 0.7 + i) }; } const home = !on; on = true; return { home }; } }; }, each: (h, fs, t) => { if (t % 24 > 21 && t < 118) for (const id of crew) { const own = id === h.me.id ? h.me : fs.find((f) => f.id === id).m.me; if (!own.sit) { was[id] = 1; continue; } back++; const e = h.byId[id]; ok(e.sit && dist(e, own) < 0.01, `${id} 在開房的人那邊沒有坐回去`); for (const f of fs) if (f.id !== id && t % 24 > 22) ok(f.m.byId[id].sit, `${id} 在別人的手機上沒有坐回去`); } } }); ok(!Object.keys(was).length, `連線時沒走回去：${Object.keys(was)}`); }
+  ok(back > 500, '連線時沒有人坐回去'); console.log(`回座位：${at.length} 個位置都走得回去，最久 ${far.toFixed(1)} 秒`);
 }
 if (part === 'trips') { // 離開座位的人：會不會卡住、擠在同一點，去影印的人算不算在工作
   let trips = 0, prints = 0, far = 0; const used = PRINTS.map(() => 0);

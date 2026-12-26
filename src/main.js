@@ -13,7 +13,7 @@ const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [..
 const hud = $('#hud'), scrEl = $('#screen'), sheet = $('#sheet'), pad = $('#pad'), stick = $('#stick'), root = document.documentElement;
 const touchDev = matchMedia('(pointer:coarse)').matches; if (touchDev) root.classList.add('touch'); else root.classList.add('keys');
 let view, sim, bot = null, state = 'home', game = null, paused = false, ended = 0, scale = 1, last = 0;
-const inp = { sx: 0, sy: 0, keys: new Set(), sneak: false, shift: false, grab: false, hold: null, ctx: false };
+const inp = { sx: 0, sy: 0, keys: new Set(), sneak: false, shift: false, grab: false, home: false, hold: null, ctx: false };
 
 // ── 座位表：左右兩半，手機直向時上下疊 ──
 const HALF = [[CHART.x, CHART.mid - CHART.x], [CHART.mid, CHART.x + CHART.w - CHART.mid]];
@@ -66,7 +66,7 @@ addEventListener('popstate', (e) => { const s = e.state?.s || 'home'; if (!sheet
 // ── 遊戲流程 ──
 function startGame(mode, level, seat, live = null) { // live：連線用的規則
   game = { mode, level, seat, live: !!live }; ended = 0; paused = false; scale = 1; bot = null; closeSheet(); scrEl.innerHTML = ''; state = 'play';
-  sim = live || new Sim({ mode, level, seat, favs: favs() }); Object.assign(inp, { sneak: false, shift: false, grab: false, hold: null, ctx: false, sx: 0, sy: 0 }); inp.keys.clear();
+  sim = live || new Sim({ mode, level, seat, favs: favs() }); Object.assign(inp, { sneak: false, shift: false, grab: false, home: false, hold: null, ctx: false, sx: 0, sy: 0 }); inp.keys.clear();
   view.begin(sim); hud.hidden = false; tipAt = 5; $('#bPause').innerHTML = icon(live ? 'x' : 'pause'); $('#bPause').setAttribute('aria-label', live ? '離開' : '暫停'); $('#lids').className = ''; buildPad(true); buildGoal(); lives(); hudT = {}; snd.unlock(); snd.music(true); snd.play('bell');
   const k = live ? `live-${mode}` : mode, first = !store.seen[k]; store.seen[k] = 1; save();
   toast(called(first ? (live && mode === 'boss' ? '有些位子是真人，找出來抓' : live ? '少被抓、多摸魚的人贏' : mode === 'boss' ? '從背後靠近，躡腳就不會被聽到' : '按住摸魚，老闆來了就放開') : `${sim.cfg.n}　${sim.cfg.note}`), first ? 4200 : 2200);
@@ -132,7 +132,7 @@ function lives() { $('#lives').innerHTML = game.live ? (game.mode === 'boss' ? '
 let padKey = '';
 function buildPad(force) {
   const k = game.mode === 'boss' ? 'boss' : sim.me.sit && !sim.ctxOn ? 'sit' : 'up'; if (k === padKey && !force) return; padKey = k; pad.className = k === 'boss' ? '' : `staff ${k}`; hud.classList.toggle('sit', k === 'sit');
-  pad.innerHTML = k === 'boss' ? `<button class="act" data-k="sneak" aria-pressed="false">${icon('foot')}躡腳<kbd>Shift</kbd></button><button class="act big idle" data-k="grab">${icon('grab')}抓<kbd>空白鍵</kbd></button>` : k === 'sit' ? `<div class="acts">${SEAT_KINDS.map((s, i) => `<button class="act" data-hold="${s}">${icon(s)}${{ phone: '手機', snack: '零食', shop: '網拍', video: '影片', nap: '睡覺' }[s]}<u><s></s></u><kbd>${i + 1}</kbd></button>`).join('')}</div>` : `<button class="act big ctx" data-k="ctx" disabled></button>`; hudT.ctx = null;
+  pad.innerHTML = k === 'boss' ? `<button class="act" data-k="sneak" aria-pressed="false">${icon('foot')}躡腳<kbd>Shift</kbd></button><button class="act big idle" data-k="grab">${icon('grab')}抓<kbd>空白鍵</kbd></button>` : k === 'sit' ? `<div class="acts">${SEAT_KINDS.map((s, i) => `<button class="act" data-hold="${s}">${icon(s)}${{ phone: '手機', snack: '零食', shop: '網拍', video: '影片', nap: '睡覺' }[s]}<u><s></s></u><kbd>${i + 1}</kbd></button>`).join('')}</div>` : `<button class="act" data-k="home" aria-pressed="false">${icon('sit')}回座位<kbd>R</kbd></button><button class="act big ctx" data-k="ctx" disabled></button>`; hudT.ctx = hudT.hm = null;
 }
 const setA = (k, v, f) => { if (hudT[k] !== v) { hudT[k] = v; f(v); } };
 function seal(txt, sub, x, y) { const e = document.createElement('div'); e.className = 'seal'; e.style.transform = `translate(${x}px,${y}px)`; e.innerHTML = `<b>${txt}</b><i>${sub}</i><i>薪水 −${PAY.cut}</i>`; document.body.append(e); setTimeout(() => e.remove(), 960); }
@@ -146,7 +146,7 @@ function drawHud(mx, mz) {
     buildPad(); const f = Math.min(1, sim.fun / (game.live ? LIVE.quota : sim.cfg.goal)); if (game.live) { setA('fn', Math.floor(sim.fun), (v) => { $('.f b').textContent = v; }); setA('wg', sim.me.caught, lives); } setA('f', Math.round(f * 300), (v) => { $('.f s').style.transform = `scaleX(${v / 300})`; }); setA('w', Math.round(sim.work), (v) => { $('.w s').style.transform = `scaleX(${v / 100})`; $('.w').classList.toggle('low', v < 22); });
     const sus = sim.sus; setA('e', sus > 0.02 || (sim.boss.st === 'stare' && (!game.live || sim.boss.who === sim.me)), (v) => { $('#eye').hidden = !v; }); setA('s', Math.round(sus * 40), (v) => { $('#eye').style.setProperty('--p', v / 40); $('#vig').style.opacity = Math.max(0, v / 40 - 0.15); });
     if (padKey === 'sit') for (const k of SEAT_KINDS) { const v = Math.round(((sim.fresh[k] ?? 1) - FEEL.stale) / (1 - FEEL.stale) * 20); setA(`k${k}`, v, () => { $(`[data-hold=${k}] s`).style.transform = `scaleX(${v / 20})`; }); setA(`h${k}`, inp.hold === k, (d) => $(`[data-hold=${k}]`).classList.toggle('down', d)); }
-    if (padKey === 'up') { const c = sim.ctxOn || sim.ctx; setA('ctx', c ? c.kind + c.n : '-', () => { const b = $('[data-k=ctx]'); b.disabled = !c; b.innerHTML = c ? `${icon(c.kind)}${c.n}<kbd>空白鍵</kbd>` : icon('walk'); }); }
+    if (padKey === 'up') { const c = sim.ctxOn || sim.ctx; setA('hm', sim.me.home, (v) => { const b = $('[data-k=home]'); b.classList.toggle('on', v); b.setAttribute('aria-pressed', v); }); setA('ctx', c ? c.kind + c.n : '-', () => { const b = $('[data-k=ctx]'); b.disabled = !c; b.innerHTML = c ? `${icon(c.kind)}${c.n}<kbd>空白鍵</kbd>` : icon('walk'); }); }
     setA('lid', sim.me.state === 'slack' && sim.me.kind === 'nap', (v) => { $('#lids').className = v ? 'on' : ''; });
     // 老闆在畫面外時，邊緣顯示腳步
     const b = sim.boss, d = dist(b, sim.me), p = view.screen(view.people.boss.px, 1.2, view.people.boss.pz), W = $('#warn'), on = d < 7.5 && b.st !== 'sit' && !(p.ok && p.x > 0 && p.x < view.w && p.y > 0 && p.y < view.h);
@@ -181,7 +181,7 @@ function onEvents() {
     if (e.t === 'strike') caught(e.why === 'away' ? '打分機找不到人' : game.live ? `今天第 ${e.n} 次` : `警告 ${e.n}／3`);
     if (e.t === 'call') { snd.play('ring'); toast(called('工作沒進度，老闆來找你了'), 2600); }
     if (e.t === 'lecture') toast('好險，有在位子上');
-    if (e.t === 'sit') { inp.ctx = false; snd.play('hide'); }
+    if (e.t === 'sit') { inp.ctx = false; snd.play('hide'); if (e.home) view.aim = sim.me.yaw; }
     if (e.t === 'event') { const T = { tea: ['下午茶來了', '點心收走了'], dark: ['停電了', '電來了'] }[e.type]; toast(T[e.on ? 0 : 1], 2400); snd.play(e.type === 'dark' ? (e.on ? 'dark' : 'light') : 'tea'); }
     if (e.t === 'end') { ended = 1.7; inp.hold = null; inp.ctx = false; snd.play('bell'); }
   }
@@ -196,11 +196,12 @@ function loop(t) {
   if (!game) return;
   if (!ended) {
     const K = inp.keys, ix = inp.sx + (K.has('d') ? 1 : 0) - (K.has('a') ? 1 : 0), iy = inp.sy + (K.has('w') ? 1 : 0) - (K.has('s') ? 1 : 0), y = view.rig.yaw; mx = Math.sin(y) * iy - Math.cos(y) * ix; mz = Math.cos(y) * iy + Math.sin(y) * ix; if (K.has('q')) view.rig.yaw += dt * 2.2; if (K.has('e')) view.rig.yaw -= dt * 2.2;
-    const i = { mx, mz, sneak: inp.sneak || inp.shift, grab: inp.grab, hold: inp.hold, ctx: inp.ctx }; inp.grab = false;
-    if (!game.live) sim.step(dt * scale, i); else for (let d = Math.min(gap, 0.4); d > 0.001 && !sim.over; d -= 0.05) { sim.step(Math.min(d, 0.05), i); i.grab = false; } // 連線時手機再慢也要跟上時間，不然大家都變慢
+    const i = { mx, mz, sneak: inp.sneak || inp.shift, grab: inp.grab, home: inp.home, hold: inp.hold, ctx: inp.ctx }; inp.grab = inp.home = false;
+    if (!game.live) sim.step(dt * scale, i); else for (let d = Math.min(gap, 0.4); d > 0.001 && !sim.over; d -= 0.05) { sim.step(Math.min(d, 0.05), i); i.grab = i.home = false; } // 連線時手機再慢也要跟上時間，不然大家都變慢
     if (game.live) room.step(sim, Math.min(gap, 0.4)); onEvents(); sound(dt); if (game?.live) setA('qt', sim.quiet > 2.5, (v) => { if (v) toast('等開房的人回來', 9e5); else $('#toast').classList.remove('on'); });
   } else if ((ended -= dt) <= 0) { ended = 0.001; paused = true; finish(); return; }
-  view.frame(dt, sim, { mx, mz, moving: Math.min(1, Math.hypot(mx, mz)), zoom: 0.86 + 0.14 * scale, party: ended && sim.over.win && game.mode === 'staff' && (!game.live || sim.board()[0]?.id === sim.me.id) }); if (game) { drawHud(); if (!ended) tips(); }
+  const auto = sim.me.home && sim.me.v > 0.3; if (auto) { mx = Math.sin(sim.me.yaw); mz = Math.cos(sim.me.yaw); } // 自己走回座位時，鏡頭跟著轉
+  view.frame(dt, sim, { mx, mz, auto, moving: Math.min(1, Math.hypot(mx, mz)), zoom: 0.86 + 0.14 * scale, party: ended && sim.over.win && game.mode === 'staff' && (!game.live || sim.board()[0]?.id === sim.me.id) }); if (game) { drawHud(); if (!ended) tips(); }
 }
 function sound(dt) {
   const me = sim.me, b = sim.boss; if (me.v > 0.4) { stepD += me.v * dt; if (stepD > 0.72) { stepD = 0; snd.play('step', b.crouch ? 0.12 : 0.55); } }
@@ -209,6 +210,7 @@ function sound(dt) {
 }
 
 // ── 操作 ──
+const goHome = () => { inp.home = true; inp.ctx = false; };
 function bindInput() {
   const cv = view.canvas, ptr = new Map(); let pinch = 0;
   const setStick = (p, e) => { let dx = e.clientX - p.x, dy = e.clientY - p.y; const l = Math.hypot(dx, dy), m = 46; if (l > m) { p.x += dx * (1 - m / l) * 0.6; p.y += dy * (1 - m / l) * 0.6; dx *= m / l; dy *= m / l; } inp.sx = Math.abs(dx) < 5 ? 0 : dx / m; inp.sy = Math.abs(dy) < 5 ? 0 : -dy / m; stick.style.cssText = `left:${p.x - 58}px;top:${p.y - 58}px;bottom:auto`; stick.firstChild.style.transform = `translate(${dx}px,${dy}px)`; };
@@ -217,13 +219,13 @@ function bindInput() {
   const up = (e) => { const p = ptr.get(e.pointerId); if (!p) return; ptr.delete(e.pointerId); pinch = 0; if (p.k === 's') { inp.sx = inp.sy = 0; stick.style.cssText = ''; stick.firstChild.style.transform = ''; } }; for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) cv.addEventListener(n, up);
   cv.addEventListener('wheel', (e) => { if (game && !paused) view.rig.dist = clamp(view.rig.dist * (1 + Math.sign(e.deltaY) * 0.09), 3, 11); }, { passive: true });
   addEventListener('contextmenu', (e) => { if (!e.target.closest('.field,.code')) e.preventDefault(); });
-  pad.addEventListener('pointerdown', (e) => { const b = e.target.closest('.act'); if (!b || b.disabled || paused || ended) return; e.preventDefault(); snd.unlock(); if (b.dataset.k === 'sneak') { inp.sneak = !inp.sneak; return; } try { b.setPointerCapture(e.pointerId); } catch { /* 已放開 */ } b.classList.add('down'); if (b.dataset.hold) inp.hold = b.dataset.hold; else if (b.dataset.k === 'grab') inp.grab = true; else inp.ctx = true; });
+  pad.addEventListener('pointerdown', (e) => { const b = e.target.closest('.act'); if (!b || b.disabled || paused || ended) return; e.preventDefault(); snd.unlock(); if (b.dataset.k === 'sneak') { inp.sneak = !inp.sneak; return; } if (b.dataset.k === 'home') { goHome(); return; } try { b.setPointerCapture(e.pointerId); } catch { /* 已放開 */ } b.classList.add('down'); if (b.dataset.hold) inp.hold = b.dataset.hold; else if (b.dataset.k === 'grab') inp.grab = true; else inp.ctx = true; });
   const rel = (e) => { const b = e.target.closest?.('.act'); b?.classList.remove('down'); if (b?.dataset.hold && inp.hold === b.dataset.hold) { inp.hold = null; snd.play('hide'); } if (b?.dataset.k === 'ctx') inp.ctx = false; }; for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) pad.addEventListener(n, rel); addEventListener('pointerup', () => { if (!inp.keyCtx && padKey === 'up' && !$('.act.down', pad)) inp.ctx = false; });
   const map = { ArrowUp: 'w', ArrowDown: 's', ArrowLeft: 'a', ArrowRight: 'd', KeyW: 'w', KeyA: 'a', KeyS: 's', KeyD: 'd', KeyQ: 'q', KeyE: 'e' };
   addEventListener('keydown', (e) => {
     if (e.target.closest?.('.field,.code') && e.code !== 'Escape') return; if (e.code === 'Escape') { if (state === 'play' && game && !ended && !paused && sheet.hidden) history.back(); else if (game && !sheet.hidden && !sim.over) act('resume'); else if (state !== 'home' || !sheet.hidden) history.back(); return; }
     if (!game || paused || ended || !sheet.hidden) return; root.classList.add('keys'); if (map[e.code]) { inp.keys.add(map[e.code]); e.preventDefault(); return; } if (e.repeat) { if (e.code === 'Space') e.preventDefault(); return; }
-    if (e.code.startsWith('Shift')) inp.shift = true; if (e.code === 'KeyC') inp.sneak = !inp.sneak; if (e.code === 'KeyV') toggleView(); if (e.code === 'Space') { e.preventDefault(); if (game.mode === 'boss') inp.grab = true; else { inp.ctx = true; inp.keyCtx = true; } } const n = +e.code.replace('Digit', ''); if (game.mode === 'staff' && n >= 1 && n <= 5) inp.hold = SEAT_KINDS[n - 1];
+    if (e.code.startsWith('Shift')) inp.shift = true; if (e.code === 'KeyC') inp.sneak = !inp.sneak; if (e.code === 'KeyV') toggleView(); if (e.code === 'KeyR' && padKey === 'up') goHome(); if (e.code === 'Space') { e.preventDefault(); if (game.mode === 'boss') inp.grab = true; else { inp.ctx = true; inp.keyCtx = true; } } const n = +e.code.replace('Digit', ''); if (game.mode === 'staff' && n >= 1 && n <= 5) inp.hold = SEAT_KINDS[n - 1];
   });
   addEventListener('keyup', (e) => { if (map[e.code]) inp.keys.delete(map[e.code]); if (e.code.startsWith('Shift')) inp.shift = false; if (e.code === 'Space') { inp.ctx = false; inp.keyCtx = false; } const n = +e.code.replace('Digit', ''); if (n && inp.hold === SEAT_KINDS[n - 1]) { inp.hold = null; snd.play('hide'); } });
   addEventListener('blur', () => { inp.keys.clear(); inp.shift = false; inp.hold = null; inp.ctx = false; });
