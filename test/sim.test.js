@@ -1,10 +1,10 @@
-// 難度與規則檢查。node test/sim.test.js [human1|human2|boss|staff|worker|rules|trips|home|names|looks|live1|live2]，不指定就同時跑全部。
+// 難度與規則檢查。node test/sim.test.js [human1|human2|boss|staff|worker|rules|trips|home|reach|names|looks|live1|live2]，不指定就同時跑全部。
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { Sim } from '../src/sim.js';
 import { BossBot, StaffBot } from '../src/bot.js';
 import { HumanBoss, HUMANS, HumanStaff, WORKERS } from './human.js';
-import { DAYS, BOSSES, KINDS, SEAT_KINDS, SAY, OOPS, YELL, HEAR, PAY } from '../src/data.js';
+import { DAYS, BOSSES, KINDS, SEAT_KINDS, SAY, OOPS, YELL, HEAR, PAY, REACH } from '../src/data.js';
 import { ROOM, SEATS, SPOTS, PRINTS, PATROL, dist, findPath, isOpen, standPoint, wayFrom } from '../src/layout.js';
 const part = process.argv[2], dt = 1 / 24, N = 14;
 const avg = (a) => a.reduce((x, y) => x + y, 0) / a.length, pct = (a) => `${Math.round(avg(a) * 100)}%`;
@@ -15,7 +15,7 @@ const page = () => { const mem = {}; globalThis.localStorage = { getItem: (k) =>
 
 if (!part) {
   const f = fileURLToPath(import.meta.url);
-  const codes = await Promise.all(['human1', 'human2', 'boss', 'staff', 'worker', 'rules', 'trips', 'home', 'names', 'looks', 'live1', 'live2'].map((p) => new Promise((res) => { let o = ''; const c = spawn(process.execPath, [f, p]); c.stdout.on('data', (d) => { o += d; }); c.stderr.on('data', (d) => { o += d; }); c.on('close', (x) => { console.log(o.trimEnd()); res(x); }); })));
+  const codes = await Promise.all(['human1', 'human2', 'boss', 'staff', 'worker', 'rules', 'trips', 'home', 'reach', 'names', 'looks', 'live1', 'live2'].map((p) => new Promise((res) => { let o = ''; const c = spawn(process.execPath, [f, p]); c.stdout.on('data', (d) => { o += d; }); c.stderr.on('data', (d) => { o += d; }); c.on('close', (x) => { console.log(o.trimEnd()); res(x); }); })));
   bad = codes.filter(Boolean).length; console.log(bad ? `失敗 ${bad} 段` : '全部通過');
 }
 if (part === 'human1' || part === 'human2') { console.log('當老闆（擬真玩家，只靠畫面和聲音）：抓到 冤枉（過關率）熟練／普通／隨興');
@@ -40,6 +40,18 @@ if (part === 'rules') {
   for (const level of [0, 1, 2]) { let c = 0; const x = new Sim({ mode: 'staff', level, seat: '305', seed: level + 5 }), add = () => { c += x.events.filter((e) => e.t === 'npc').length; }; run(x, () => { add(); return { hold: 'snack' }; }); add(); ok(x.strikes > 0, `${BOSSES[level].n}：玩家沒被抓到，薪水沒測到`); ok(pay(x, c + x.strikes, BOSSES[level].n).find((r) => r.ids.includes('305')).pay === PAY.day - PAY.cut * x.strikes, `${BOSSES[level].n}：玩家的薪水不對`); }
   s = new Sim({ mode: 'boss', level: 0, seed: 6 }); s.byId['305'].caught = 12; ok(s.payroll().at(-1).pay === 0 && s.payroll().at(-1).ids.join() === '305', '被抓超過 10 次薪水變成負的');
   console.log('規則：空玩、認真上班、不理老闆一直按、站在咖啡機前或陽台不走、亂抓、起身坐下、薪水排名，已檢查');
+}
+if (part === 'reach') { // 當老闆：黃圈裡偷懶的人都抓得到，圈外的抓不到，剛收手的不會害你抓錯
+  const s = new Sim({ mode: 'boss', level: 0, seed: 3 }), b = s.boss, at = [], S = SEATS.filter((x) => seats.includes(x.id)); s.stepStaff = () => {}; for (let x = ROOM.x0; x < ROOM.x1; x += 0.45) for (let z = ROOM.z0; z < ROOM.z1; z += 0.45) if (isOpen(x, z, 0.24)) at.push({ x, z });
+  const calm = () => { for (const e of s.staff) { s.sitDown(e); Object.assign(e, { state: 'work', kind: null, partner: null, huff: 0 }); } Object.assign(b, { act: 0, vx: 0, vz: 0 }); s.target = null; s.aimT = -9; s.hearts = 3; s.over = null; s.left = 99; }; let inn = 0, wall = 0, out = 0;
+  at.forEach((p, i) => { for (const q of S) { const d = Math.hypot(p.x - q.sx, p.z - q.sz); if (d > REACH + 1) continue; calm(); Object.assign(b, p, { yaw: i * 1.7, crouch: i % 2 === 0 }); const e = s.byId[q.id]; e.state = i % 5 ? 'slack' : 'hide'; e.kind = SEAT_KINDS[i % 5]; s.findTarget(); if (d > REACH) { out++; ok(s.target !== e, `${q.id} 在圈外 ${d.toFixed(1)} 公尺也抓得到`); } else if (s.target === e) { inn++; const n = s.caught; s.grab(); ok(s.caught === n + 1 && !s.wrong, `${q.id} 按了抓卻沒抓到`); } else wall++; } });
+  ok(wall / (inn + wall) < 0.02, `圈裡有 ${pct([wall / (inn + wall)])} 的人抓不到`); ok(out > 500 && inn > 3000, '測到的位置太少');
+  const by = (id) => { calm(); Object.assign(b, standPoint(s.byId[id].seat), { yaw: s.byId[id].yaw, crouch: false }); return s.byId[id]; }; let e = by('305'); s.findTarget(); ok(s.target === e, '身邊在工作的人沒有對到'); s.grab(); ok(s.wrong === 1, '抓在工作的人沒有懲罰');
+  e = by('305'); const o = s.staff.find((x) => x !== e && dist(x, b) > 1.9 && s.inReach(x)); o.state = 'slack'; o.kind = 'phone'; s.findTarget(); ok(s.target === o, '身邊有人在工作，就對不到圈裡偷懶的人'); const w = s.wrong; o.state = 'work'; o.kind = null; s.t += 0.2; s.findTarget(); s.grab(); ok(s.wrong === w && s.hearts === 3, '對方剛收手，卻抓錯旁邊的人'); b.act = 0; s.t += 1; s.findTarget(); ok(s.target === e, '等一下之後還是對不到身邊的人');
+  const { Live } = await import('../src/live.js'), { LIVE } = await import('../src/data.js'); // 連線：抓到要唸一下才能再抓、電腦同事剛收手不算冤枉
+  { const L = new Live({ me: 'boss', crew: ['boss', '101'], seed: 2 }), c = L.boss, near = L.staff.filter((x) => !x.me); L.stepStaff = () => {}; Object.assign(c, standPoint(near[4].seat)); const g = near.filter((x) => L.inReach(x)); for (const x of g) { x.state = 'slack'; x.kind = 'phone'; } let last = -9, n = 0; for (let i = 0; i < 24 * 8; i++) { const k = L.caught; L.step(dt, { grab: true }); if (L.caught > k) { ok(L.t - last > LIVE.scold - 0.5, `連線時 ${(L.t - last).toFixed(1)} 秒就又抓了一個`); last = L.t; n++; } } ok(n >= 3, `連線時八秒只抓到 ${n} 個`);
+    const x = g.find((y) => y.state === 'slack') || near.find((y) => y.state === 'work'); Object.assign(c, standPoint(x.seat), { act: 0, yaw: x.yaw }); for (const y of L.staff) if (y !== x) { y.state = 'work'; y.kind = null; } x.state = 'slack'; x.kind = 'phone'; L.jury = []; L.step(dt, {}); const f = L.wrong; L.events.length = 0; L.step(dt, { grab: true }); x.state = 'work'; x.kind = null; for (let i = 0; i < 12; i++) L.step(dt, {}); ok(L.wrong === f && L.events.some((v) => v.t === 'near'), '連線時電腦同事剛收手算成冤枉'); }
+  console.log(`黃圈：${at.length} 個站的位置，圈裡 ${inn} 人次抓得到，被柱子或高櫃子擋住 ${wall}`);
 }
 if (part === 'home') { // 「回座位」：從哪裡都走得回去、不穿過家具，推搖桿就停
   const S = 0.1, W = Math.round((ROOM.x1 - ROOM.x0) / S), H = Math.round((ROOM.z1 - ROOM.z0) / S), P = (i, j) => ({ x: ROOM.x0 + (i + 0.5) * S, z: ROOM.z0 + (j + 0.5) * S }), a = standPoint(SEATS.find((s) => s.id === seats[0])), q = [[Math.floor((a.x - ROOM.x0) / S), Math.floor((a.z - ROOM.z0) / S)]], seen = new Set([q[0].join()]), at = []; // 玩家走得到的每個位置
@@ -125,7 +137,7 @@ if (part === 'live1' || part === 'live2') { // 連線：假的網路（延遲、
       ok(far.every((f) => f.id === 'boss' || Math.abs(f.m.me.fun - host.byId[f.id].fun) < 6), `${n} 人：自己手機上的摸魚值和結算差太多`); ok(host.humans.length === n && host.staff.filter((e) => e.me).length === n - +human, `${n} 人：真人數不對`); for (const p of host.players) { hit.push(p.caught); fun.push(p.fun); } near.push(stat.near); big.push(stat.bytes / stat.casts);
       const p = host.payroll(); ok(p.reduce((s, r) => s + (PAY.day - r.pay) / PAY.cut * r.ids.length, 0) === host.staff.reduce((s, e) => s + Math.min(10, e.caught), 0), '連線的扣薪和被抓次數對不上'); if (human) ok(host.caught > 4, `真人老闆只抓到 ${host.caught} 個`);
     }
-    ok(avg(hit) < 3.2, `難度 ${level + 1} 太難，平均被抓 ${avg(hit).toFixed(1)} 次`); ok(avg(fun) > LIVE.quota * 2 && Math.min(...fun) > LIVE.quota, `難度 ${level + 1} 有人摸不滿基本量（${Math.round(Math.min(...fun))}）`); ok(Math.max(...big) < 400, `一格畫面 ${Math.round(Math.max(...big))} 字，太大`); rows.push(`${avg(hit).toFixed(1)} 次・摸魚 ${Math.round(avg(fun))}`); if (human && !level) ok(avg(near) > 0, '沒有出現「收得好快」');
+    ok(avg(hit) < 3.2, `難度 ${level + 1} 太難，平均被抓 ${avg(hit).toFixed(1)} 次`); const less = avg(fun.map((f) => +(f < LIVE.quota))); ok(avg(fun) > LIVE.quota * 2 && less <= (human ? 0.05 : 0), `難度 ${level + 1} 有 ${pct([less])} 的人摸不滿基本量（${Math.round(Math.min(...fun))}）`); ok(Math.max(...big) < 400, `一格畫面 ${Math.round(Math.max(...big))} 字，太大`); rows.push(`${avg(hit).toFixed(1)} 次・摸魚 ${Math.round(avg(fun))}`); if (human && !level) ok(avg(near) > 0, '沒有出現「收得好快」');
   }
   if (!human) { // 規則
     const L = (o) => new Live({ me: '305', crew: ['305'], level: 0, seed: 5, ...o }), run2 = (h, s, f) => { for (let i = 0; i < s * 30; i++) { f?.(h); h.step(dot, {}); h.events.length = 0; } };

@@ -4,7 +4,7 @@
 // 傳的都是分機和位置，沒有姓名。
 import { Sim } from './sim.js';
 import { SEATS, clamp, wrap, dist, standPoint } from './layout.js';
-import { KINDS, DAYS, BOSSES, LIVE, PAY, SORRY } from './data.js';
+import { KINDS, DAYS, BOSSES, LIVE, PAY, REACH, SORRY } from './data.js';
 
 const STATES = ['work', 'slack', 'hide', 'scold', 'walk', 'print', 'back'], BOSS = ['play', 'sit', 'go', 'look', 'home', 'chase', 'scold', 'spin', 'stare', 'call', 'lecture', 'caught'], K = Object.keys(KINDS);
 const IDS = SEATS.filter((s) => !s.vacant && !s.boss).map((s) => s.id);
@@ -59,7 +59,7 @@ export class Live extends Sim {
     if (this.over) return; this.t += dt; this.left = Math.max(0, this.left - dt); this.stepEvent(dt); const b = this.boss;
     if (this.hunt) { if (this.me === b) this.stepBossPlayer(dt, input); else this.stepBossFar(dt); b.sorry = Math.max(0, (b.sorry || 0) - dt); if (b.sayT > 0) b.sayT -= dt; this.settle(dt); } else this.stepBossAI(dt);
     for (const p of this.players) { if (p === this.me) this.stepMe(dt, input, p); else this.stepFar(dt, p); if (p.state === 'slack') p.hot = this.t; if (this.hunt) this.act(dt, p); }
-    this.stepStaff(dt); if (this.me === b) this.findTarget(); if (this.left <= 0) this.finish(true);
+    this.stepStaff(dt); if (this.hunt) for (const e of this.staff) if (e.state === 'slack' || e.state === 'hide') e.away = this.t; if (this.me === b) this.findTarget(); if (this.left <= 0) this.finish(true);
   }
   out() { /* 連線時不會出局 */ }
   busted(p) { if (this.hunt) p.sus = 0.95; else super.busted(p); } // 真人老闆要自己動手抓，眼睛只是提醒
@@ -75,7 +75,8 @@ export class Live extends Sim {
     for (const j of this.jury) if ((j.t -= dt) <= 0) {
       const { e, was } = j, b = this.boss; if (e.state === 'scold') continue;
       if (e.me && !(was === 'slack' && e.state === 'slack') && (was !== 'work' || e.state !== 'work' || this.t - (e.hot ?? -9) < LIVE.mercy + LIVE.wait)) { this.emit('near', { id: e.id }); continue; }
-      const n = this.wrong; super.judge(e); if (this.wrong > n) { b.act = b.sorry = LIVE.sorry; this.talk(b, SORRY, LIVE.sorry, 0.3); }
+      if (!e.me && !['slack', 'hide'].includes(e.state) && this.t - (e.away ?? -9) < LIVE.mercy + LIVE.wait) { this.emit('near', { id: e.id }); continue; } // 電腦同事剛收手也一樣，不算冤枉
+      const n = this.wrong; super.judge(e); if (this.wrong === n) b.act = LIVE.scold; else { b.act = b.sorry = LIVE.sorry; this.talk(b, SORRY, LIVE.sorry, 0.3); }
     }
     this.jury = this.jury.filter((j) => j.t > 0);
   }
@@ -84,7 +85,7 @@ export class Live extends Sim {
   feed(id, s) {
     const e = id === 'boss' ? this.boss : this.byId[id], r = new Tape(s); if (!e || (id !== 'boss' && !e.me) || s.length < 7) return; const n = { ...r.at(), t: this.t }, f = r.one(), k = r.one();
     if (id !== 'boss') { Object.assign(n, { sit: !!(f & 1), desk: !!(f & 2), state: STATES[f >> 2], kind: K[k] }); if (!['work', 'slack', 'hide'].includes(n.state) || (n.state !== 'work' && !n.kind)) return; e.net = n; return; }
-    if (!this.hunt || s.length < 9) return; Object.assign(n, { crouch: !!f, v: k / 10, grab: r.one(), who: r.one() }); const old = e.net; e.net = n; if (old && old.grab !== n.grab) { const q = this.staff[n.who]; e.act = 0.6; if (q && q.state !== 'scold' && dist(n, q) < 2.9) { e.act = 1.25; e.yaw = Math.atan2(q.x - n.x, q.z - n.z); this.judge(q); } }
+    if (!this.hunt || s.length < 9) return; Object.assign(n, { crouch: !!f, v: k / 10, grab: r.one(), who: r.one() }); const old = e.net; e.net = n; if (old && old.grab !== n.grab) { const q = this.staff[n.who]; e.act = 0.6; if (q && q.state !== 'scold' && dist(n, q) < REACH + 1.2) { e.act = 1.25; e.yaw = Math.atan2(q.x - n.x, q.z - n.z); this.judge(q); } }
   }
   near(o, n, dt) { const far = dist(o, n) > 2.5, k = far ? 1 : Math.min(1, dt * 14); o.x += (n.x - o.x) * k; o.z += (n.z - o.z) * k; o.yaw = wrap(o.yaw + wrap(n.yaw - o.yaw) * k); }
   stepBossFar(dt) { const b = this.boss, n = b.net; b.act = Math.max(0, b.act - dt); this.comboT -= dt; if (this.comboT <= 0) this.combo = 0; if (!n) return; if (b.act <= 0.4) this.near(b, n, dt); b.crouch = n.crouch; b.v = n.v; b.noise = b.crouch ? (b.v > 0.3 ? 0.8 : 0) : b.v / 2.75 * 4.3; }
@@ -130,7 +131,7 @@ export class Mirror extends Sim {
   hear([no, c, ...v]) {
     no = +no; if (this.last >= 0 && ((no - this.last + 4096) % 4096 > 2048 || no === this.last)) return; this.last = no; const [t, f] = READ[c] || []; if (!t) return; const o = Object.fromEntries(f.map((k, i) => [k, NUM.has(k) ? +v[i] : BIT.has(k) ? v[i] === '1' : v[i]])), e = o.id === 'boss' ? this.boss : this.byId[o.id], b = this.boss;
     if (t === 'say') { if (e) { e.say = o.say; e.sayMax = o.len; e.sayT = o.len + o.wait; } return; } if (t === 'cough' && e) e.coughT = 1.2;
-    if (t === 'wrong') { if (e) e.huff = 2.2; this.wrong++; if (this.me === b) b.act = b.sorry = LIVE.sorry; } if (t === 'catch') { this.caught++; this.log.push({ id: o.id, kind: o.kind }); if (e === this.me) this.jail(2); }
+    if (t === 'wrong') { if (e) e.huff = 2.2; this.wrong++; if (this.me === b) b.act = b.sorry = LIVE.sorry; } if (t === 'catch') { this.caught++; this.log.push({ id: o.id, kind: o.kind }); if (e === this.me) this.jail(2); if (this.me === b) b.act = LIVE.scold; }
     if (t === 'strike' && o.who === this.me.id) this.jail(2.4); this.emit(t, o);
   }
   jail(t) { const p = this.me; Object.assign(p, { lock: t, state: 'scold', kind: null, sus: 0 }); this.fix = t + 1; }

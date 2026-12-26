@@ -5,7 +5,7 @@ import { buildWorld, SCREENS, WORK_SCREENS } from './world.js';
 import { Person, bust, hash } from './people.js';
 import { STAFF, lookOf, labelOf } from './roster.js';
 import { icon } from './icons.js';
-import { KINDS } from './data.js';
+import { KINDS, REACH } from './data.js';
 
 const $ = (s) => document.querySelector(s);
 export class View {
@@ -20,6 +20,11 @@ export class View {
     this.rig = { yaw: 2.4, pitch: 0.7, dist: 6, x: 0, y: 1, z: 0, ox: 0, oz: 0, look: 0, fp: 0 }; this.aim = null; this.faces = []; this.fps = false; this.dark = 0; this.day = 0; this.shake = 0; this.dpr = Math.min(devicePixelRatio || 1, 2); this.slow = 0; this.parts = [];
     const ring = (a, b, col, o) => { const m = new THREE.Mesh(new THREE.RingGeometry(a, b, 56), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: o, depthWrite: false, toneMapped: false })); m.rotation.x = -Math.PI / 2; m.position.y = 0.015; m.visible = false; s.add(m); return m; };
     this.noise = ring(0.965, 1, '#8b6f55', 0.4); this.mark = ring(0.4, 0.47, '#c4573a', 0.95); this.meRing = ring(0.3, 0.35, '#6f8f6c', 0.8);
+    { // 真人老闆抓得到的範圍：淡淡的底加一圈清楚的邊
+      const n = 72, p = [0, 0, 0], c = [1, 1, 1, 0.1], ix = []; for (const [r, a] of [[0.8, 0.16], [0.975, 0.3], [0.975, 0.95], [1, 0.95]]) for (let i = 0; i <= n; i++) { const t = i / n * Math.PI * 2; p.push(Math.sin(t) * r * REACH, 0, Math.cos(t) * r * REACH); c.push(1, 1, 1, a); }
+      for (let i = 0; i < n; i++) { ix.push(0, i + 1, i + 2); for (const k of [0, 2]) { const u = 1 + k * (n + 1) + i, v = u + n + 1; ix.push(u, v, u + 1, u + 1, v, v + 1); } } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(c, 4)); g.setIndex(ix);
+      this.reach = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, color: '#f2c24b', toneMapped: false })); this.reach.position.y = 0.018; this.reach.visible = false; s.add(this.reach);
+    }
     this.bits = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.09, 0.065), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, toneMapped: false }), 60); this.bits.count = 0; this.bits.frustumCulled = false; s.add(this.bits);
     addEventListener('resize', () => this.resize()); this.resize();
   }
@@ -69,6 +74,7 @@ export class View {
     // 地面標示
     const pb = this.people.boss; this.noise.visible = !staffMode && !o.demo && b.noise > 0.4; if (this.noise.visible) { this.nr = (this.nr || 0) + (b.noise - (this.nr || 0)) * Math.min(1, dt * 8); this.noise.scale.setScalar(Math.max(0.1, this.nr)); this.noise.position.set(pb.px, 0.015, pb.pz); } else this.nr = 0;
     const t = !staffMode && !o.demo && sim.target; this.mark.visible = !!t; if (t) { this.mark.position.set(t.x, 0.02, t.z); this.mark.scale.setScalar(1 + Math.sin(this.time * 7) * 0.05); }
+    this.reach.visible = sim.hunt && !o.demo; if (this.reach.visible) { this.reach.position.x = pb.px; this.reach.position.z = pb.pz; const m = this.reach.material; m.opacity += ((b.act > 0.3 || b.sorry > 0 ? 0.3 : 1) - m.opacity) * Math.min(1, dt * 9); } // 剛抓完還不能再抓的時候變淡
     this.meRing.visible = staffMode && !fp; if (staffMode) this.meRing.position.set(pm.px, 0.016, pm.pz);
     if (this.cone) { const busy = ['scold', 'caught', 'lecture'].includes(b.st); this.cone.visible = !busy && b.st !== 'sit'; this.cone.position.set(pb.px, 0.02, pb.pz); this.cone.rotation.y = b.yaw + b.head; this.cone.material.color.set(sim.seen && sim.sus > 0.05 ? '#e0523a' : '#f2c24b'); }
     // 紙片
@@ -99,12 +105,13 @@ export class View {
       const T = this.tags[id], on = !!(bub || showName); const p = this.people[id]; let s = null; if (on) { s = this.screen(p.px, (e.sit ? 1.5 : 1.72) + (id === 'boss' ? 0.16 : 0), p.pz); if (!s.ok) s = null; else if (cls && cls.startsWith('say') && s.x > 0 && s.x < this.w) s.x = clamp(s.x, 70, this.w - 70); }
       const st = s ? 1 : 0; if (T.on !== st) { T.on = st; T.el.style.display = s ? '' : 'none'; } if (!s) return;
       T.el.style.transform = `translate(${s.x.toFixed(1)}px,${s.y.toFixed(1)}px)`; const k = (bub || '') + (cls || ''); if (T.k !== k) { T.k = k; T.bub.className = `bub ${cls || ''}`; T.bub.innerHTML = bub ? (bub[0] === '!' ? `<em>${bub.slice(1)}</em>` : icon(bub)) : ''; T.bub.hidden = !bub; }
+      const aim = e === sim.target && !staffMode && !o.demo; if (T.aim !== aim) { T.aim = aim; T.el.classList.toggle('aim', aim); } // 按下去會抓到的人，名牌變紅
       if (T.sn !== showName) { T.sn = showName; T.name.hidden = !showName; } const g = prog ? Math.round(prog * 24) : 0; if (T.g !== g) { T.g = g; T.bub.style.setProperty('--p', g / 24); }
     };
     for (const e of sim.staff) {
       let bub = null, pr = 0, cls = '', nm = false; const d = dist(e, me);
       if (e.coughT > 0) { bub = '!咳咳'; cls = 'say'; } else if (e.sayT > 0 && e.sayT <= e.sayMax && !o.demo) { bub = `!${e.say}`; cls = e.huff > 0 ? 'say bad' : 'say'; } else if (e.state === 'hide' && (!sim.live || e === me || d < 5)) { bub = '!！'; cls = 'pop'; } // 連線時離得遠就看不出誰剛收手
-      else if (e.state === 'slack' && e.kind) { if (o.demo) bub = e.kind; else if (staffMode) { if (e === me) { bub = e.kind; cls = 'me'; } else if (d < 6) { bub = e.kind; cls = 'dim'; } } else if (d < 9 && (d < 1.9 || sim.exposed(e))) { bub = e.kind; pr = Math.min(1, e.aware); cls = pr > 0.6 ? 'hot' : ''; } }
+      else if (e.state === 'slack' && e.kind) { if (o.demo) bub = e.kind; else if (staffMode) { if (e === me) { bub = e.kind; cls = 'me'; } else if (d < 6) { bub = e.kind; cls = 'dim'; } } else if (d < 9 && (sim.inReach(e) || sim.exposed(e))) { bub = e.kind; pr = Math.min(1, e.aware); cls = pr > 0.6 ? 'hot' : ''; } }
       if (!o.demo) nm = staffMode ? e !== me && d < 2.6 : e === sim.target || d < 2.7; if (e === me && staffMode) nm = false; put(e.id, e, bub, pr, nm, cls);
     }
     let bb = null, cls = ''; if (staffMode && !o.demo) { if (b.sayT > 0 && b.sayT <= b.sayMax) { bb = `!${b.say}`; cls = 'say bad'; } else if (b.st === 'lecture') { bb = '!進度呢'; cls = 'say bad'; } else if (b.st === 'stare') { bb = '!？'; cls = 'pop'; } else if (b.st === 'call') { bb = sim.live && b.who !== me ? '!找人' : '!找你'; cls = 'say bad'; } } put('boss', b, bb, 0, staffMode && !o.demo, cls);

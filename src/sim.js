@@ -1,6 +1,6 @@
 // 遊戲規則，不碰畫面。畫面每格呼叫 step(dt, input)，再讀 boss、staff、events。
 import { SEATS, SPOTS, PRINTS, PATROL, seatById, clamp, wrap, dist, collide, sight, findPath, wayFrom, standPoint } from './layout.js';
-import { KINDS, SEAT_KINDS, DAYS, DAY_LEN, OVER_LEN, OVER_ADD, BOSSES, STAFF_LEN, WORK, FEEL, PAY, AWAY, SAY, OOPS, YELL, favDefault } from './data.js';
+import { KINDS, SEAT_KINDS, DAYS, DAY_LEN, OVER_LEN, OVER_ADD, REACH, BOSSES, STAFF_LEN, WORK, FEEL, PAY, AWAY, SAY, OOPS, YELL, favDefault } from './data.js';
 
 const D = Math.PI / 180, SIT_EYE = 1.2, STAND_EYE = 1.6, CROUCH = 0.92;
 const rngOf = (s) => () => { s |= 0; s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
@@ -19,7 +19,7 @@ export class Sim {
       fav: favs[s.id] || favDefault(s.id), say: '', sayT: 0, sayMax: 0, cue: 0, paper: false,
     }));
     this.byId = Object.fromEntries(this.staff.map((e) => [e.id, e]));
-    this.score = 0; this.hearts = 3; this.combo = 0; this.comboT = 0; this.caught = 0; this.wrong = 0; this.log = []; this.target = null;
+    this.score = 0; this.hearts = 3; this.combo = 0; this.comboT = 0; this.caught = 0; this.wrong = 0; this.log = []; this.target = null; this.aimT = -9;
     this.ev = null; this.evI = 0; this.dark = false; this.errT = 5;
     if (hunt) Object.assign(this.boss, standPoint(bs), { st: 'play' });
     this.me = mode === 'boss' ? this.boss : this.enroll(this.byId[seat] || this.staff[0]);
@@ -103,13 +103,17 @@ export class Sim {
     b.noise = b.crouch ? (b.v > 0.3 ? 0.8 : 0) : b.v / 2.75 * 4.3;
     if (input.grab && b.act <= 0) this.grab();
   }
+  // 在不在老闆地上那個圈裡；只有柱子和比人高的櫃子擋得住
+  inReach(e) { const b = this.boss, d = dist(b, e); return d <= REACH && (d < 1.9 || sight(b.x, b.z, STAND_EYE, e.x, e.z, STAND_EYE)); }
+  // 圈裡偷懶的人都抓得到，近的、面前的優先；沒有人偷懶才會對到身邊在工作的人
   findTarget() {
     const b = this.boss; let best = null, bs = 1e9;
     if (b.act <= 0.3) for (const e of this.staff) {
-      const d = dist(b, e); if (d > 1.75) continue; const a = Math.abs(ang(b, e)); if (a > 85 * D && d > 0.9) continue; if (e.state === 'scold') continue;
-      if (!sight(b.x, b.z, b.crouch ? 1.15 : STAND_EYE, e.x, e.z, SIT_EYE)) continue;
-      const s = d + a * 0.75 - (e.state === 'slack' ? 0.35 : 0) + (e === this.target ? -0.12 : 0); if (s < bs) { bs = s; best = e; }
+      if (e.state === 'scold') continue; const d = dist(b, e), a = Math.abs(ang(b, e)), busy = e.state === 'slack' || e.state === 'hide';
+      if (busy ? !this.inReach(e) : d > 1.75 || (a > 85 * D && d > 0.9) || !sight(b.x, b.z, b.crouch ? 1.15 : STAND_EYE, e.x, e.z, SIT_EYE)) continue;
+      const s = d + a * 0.75 - (busy ? 20 : 0) - (e === this.target ? 0.4 : 0); if (s < bs) { bs = s; best = e; }
     }
+    if (bs < 0) this.aimT = this.t; else if (this.t - this.aimT < 0.45) best = null; // 對準的人剛收手，先別跳到旁邊的人身上，不然會抓錯
     this.target = best;
   }
   grab() {

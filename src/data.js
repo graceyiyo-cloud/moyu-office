@@ -22,6 +22,8 @@ export const DAYS = [
   { n: '週五', goal: 10, want: 4, see: 1.25, hear: 1.15, cough: 0.7, glance: 1, events: [['tea', 0.25, 20], ['dark', 0.62, 16]], note: '心都飛走了' },
   { n: '加班', over: true, goal: 0, want: 5, see: 1, hear: 1, cough: 0.5, glance: 0.6, note: '抓到一個多幾秒' },
 ];
+// 老闆由真人當時，抓得到的範圍（公尺），就是地上那個圈
+export const REACH = 4.3;
 export const DAY_LEN = 110, OVER_LEN = 40, OVER_ADD = 7;
 
 // 當員工：r 起疑速度、walk 走路速度、rest 坐在位子的秒數、turn 殺回馬槍機率、visit 多久一定會繞過來、first 開場幾秒後第一次過來
@@ -42,8 +44,8 @@ export const favDefault = (id) => SEAT_KINDS[2 * (((id / 100) | 0) + (id % 100))
 export const AWAY = { roam: 0.24, out: 2, print: [7, 13] };
 
 // 連線：len 一場幾秒、quota 摸魚值至少要多少才排名次、wait 老闆按下「抓」到判定的秒數、mercy 剛放開幾秒內不算被抓也不算冤枉（補網路延遲）
-// sorry 老闆冤枉人要道歉幾秒、calm 電腦老闆起疑速度的倍率、crowd 每多一個真人，電腦老闆專程去看同一個人的間隔加長幾成、fewer 真人當老闆時每多一個真人員工，同時偷懶的電腦同事少幾個（最少留兩個）、days 真人當老闆時的三種難度是星期幾
-export const LIVE = { len: 120, quota: 50, wait: 0.2, mercy: 0.55, sorry: 2.4, calm: 1, crowd: 0.12, fewer: 0.6, days: [0, 2, 4] };
+// sorry 老闆冤枉人要道歉幾秒、scold 真人老闆抓到人要唸幾秒才能再抓（其他人的空檔）、calm 電腦老闆起疑速度的倍率、crowd 每多一個真人，電腦老闆專程去看同一個人的間隔加長幾成、fewer 真人當老闆時每多一個真人員工，同時偷懶的電腦同事少幾個（最少留兩個）、days 真人當老闆時的三種難度是星期幾
+export const LIVE = { len: 120, quota: 50, wait: 0.2, mercy: 0.55, sorry: 2.4, scold: 2, calm: 1, crowd: 0.12, fewer: 0.6, days: [0, 2, 4] };
 
 // 薪水：每個人的日薪、被抓一次扣多少
 export const PAY = { day: 1000, cut: 100 };

@@ -14,6 +14,7 @@ svg{width:1.4em;height:1.4em;display:block}
 /* 頭上標示 */
 .tag{position:absolute;left:0;top:0;width:0;height:0;will-change:transform}
 .tag b{position:absolute;bottom:0;transform:translateX(-50%);white-space:nowrap;font:700 14px/1 var(--kai);background:var(--paper);padding:4px 7px 5px;border-radius:7px;border:1px solid #d8cbb6}
+.tag.aim b{background:var(--seal);border-color:var(--seal);color:#fff}
 .bub{position:absolute;bottom:24px;left:-19px;width:38px;height:38px;border-radius:50%;display:grid;place-items:center;font-style:normal;background:radial-gradient(closest-side,var(--paper) 81%,transparent 82%),conic-gradient(#d9822b calc(var(--p,0)*360deg),#e6dac5 0);--p:0;color:var(--ink)}
 .bub svg{width:20px;height:20px}
 .bub.hot{background:radial-gradient(closest-side,#fff3ec 81%,transparent 82%),conic-gradient(var(--seal) calc(var(--p,0)*360deg),#efcdbf 0);animation:jit .12s infinite alternate}

@@ -2,7 +2,7 @@ import { Sim } from './sim.js';
 import { BossBot } from './bot.js';
 import { View } from './view.js';
 import { SEATS, CHART, clamp, wrap, dist } from './layout.js';
-import { KINDS, SEAT_KINDS, DAYS, BOSSES, HEAR, FEEL, PAY, LIVE } from './data.js';
+import { KINDS, SEAT_KINDS, DAYS, BOSSES, HEAR, FEEL, PAY, REACH, LIVE } from './data.js';
 import { hairList, HAIR_NAMES, HAIRC, HAIRC_NAMES } from './people.js';
 import { store, save, STAFF, FAV_NAMES, nameOf, labelOf, called, lookOf, recast, favs, setPerson, setLocal, locked, unlock, unlockSaved, exportText, importText } from './roster.js';
 import { icon } from './icons.js';
@@ -69,7 +69,7 @@ function startGame(mode, level, seat, live = null) { // live：連線用的規�
   sim = live || new Sim({ mode, level, seat, favs: favs() }); Object.assign(inp, { sneak: false, shift: false, grab: false, home: false, hold: null, ctx: false, sx: 0, sy: 0 }); inp.keys.clear();
   view.begin(sim); hud.hidden = false; tipAt = 5; $('#bPause').innerHTML = icon(live ? 'x' : 'pause'); $('#bPause').setAttribute('aria-label', live ? '離開' : '暫停'); $('#lids').className = ''; buildPad(true); buildGoal(); lives(); hudT = {}; snd.unlock(); snd.music(true); snd.play('bell');
   const k = live ? `live-${mode}` : mode, first = !store.seen[k]; store.seen[k] = 1; save();
-  toast(called(first ? (live && mode === 'boss' ? '有些位子是真人，找出來抓' : live ? '少被抓、多摸魚的人贏' : mode === 'boss' ? '從背後靠近，躡腳就不會被聽到' : '按住摸魚，老闆來了就放開') : `${sim.cfg.n}　${sim.cfg.note}`), first ? 4200 : 2200);
+  toast(called(first ? (live && mode === 'boss' ? '有些位子是真人，找出來抓' : live ? '少被抓、多摸魚的人贏' : mode === 'boss' ? '黃圈裡有人偷懶，按抓就抓得到' : '按住摸魚，老闆來了就放開') : `${sim.cfg.n}　${sim.cfg.note}`), first ? 4200 : 2200);
 }
 function begin(mode, level, seat) { nav('pause'); nav('play'); startGame(mode, level, seat); }
 function stopGame() { if (game?.live) room.stop(sim); game = null; paused = false; ended = 0; hud.hidden = true; snd.music(false); $('#vig').style.opacity = 0; $('#lids').className = ''; demo(); }
@@ -114,16 +114,16 @@ function edge(r, m = 34) { const top = view.h < 520 ? 90 : 176, bot = view.h < 5
 const bearing = (o) => wrap(Math.atan2(o.x - sim.me.x, o.z - sim.me.z) - view.rig.yaw);
 function cue(e, p) { // 看不到人在偷懶時，從聲音的方向冒出字
   const q = sim.byId[e.id], d = dist(q, sim.me), s = view.screen(p.px, 1.75, p.pz), inside = s.ok && s.x > 20 && s.x < view.w - 20 && s.y > 110 && s.y < view.h - 120, r = bearing(q);
-  snd.play('cue', { k: e.kind, v: clamp(1.1 - d / 10, 0.12, 1), pan: clamp(-Math.sin(r), -1, 1) * 0.8 }); if ((inside && (d < 1.9 || sim.exposed(q))) || $$('.cue').length > 2) return;
+  snd.play('cue', { k: e.kind, v: clamp(1.1 - d / 10, 0.12, 1), pan: clamp(-Math.sin(r), -1, 1) * 0.8 }); if ((inside && (sim.inReach(q) || sim.exposed(q))) || $$('.cue').length > 2) return;
   const at = inside ? { x: clamp(s.x, 50, view.w - 50), y: s.y } : edge(r, 54), el = document.createElement('div'); for (let i = 0; i < 3; i++) if ($$('.cue').some((c) => Math.abs(c.offsetLeft - at.x) < 104 && Math.abs(c.offsetTop - at.y) < 28)) at.y += at.y < view.h / 2 ? 30 : -30; /* 不和別的字疊在一起 */ el.className = 'cue'; el.textContent = HEAR[e.kind]; el.style.cssText = `left:${at.x}px;top:${at.y}px;font-size:${Math.round(26 - d)}px`; hud.prepend(el); setTimeout(() => el.remove(), 1500); if (!inside) tip('cue', '聽到聲音了，往那邊找');
 }
 function tips() {
   const me = sim.me, key = root.classList.contains('keys') && !touchDev;
   if (game.mode === 'boss') {
-    const q = sim.staff.find((e) => e.state === 'slack' && dist(e, me) < 7 && sim.exposed(e) && view.screen(e.x, 1.4, e.z).ok); if (q) tip('icon', '有圖示就是在偷懶，靠近按抓'); if (q && q.aware > 0.45 && !me.crouch) tip('ring', '圈圈滿了就會收手，試試躡腳');
+    const q = sim.staff.find((e) => e.state === 'slack' && dist(e, me) < 7 && sim.exposed(e) && view.screen(e.x, 1.4, e.z).ok); if (q) tip('reach', '黃圈裡偷懶的人都抓得到'); if (q && q.aware > 0.45 && !me.crouch) tip('ring', '圈圈滿了就會收手，試試躡腳');
     if (sim.staff.some((e) => (e.state === 'print' || e.paper) && dist(e, me) < 3.5)) tip('print', '去影印的人在做事，不能抓');
   } else {
-    if (sim.sus > 0.18 && me.state === 'slack') tip('seen', '被看到了，先放開'); if (me.state === 'slack' && (sim.fresh[me.kind] ?? 1) < FEEL.stale + 0.08) tip('stale', '同一招膩了，換一個'); if (sim.work < 24) tip('work', '工作條快沒了，放開做點事');
+    if (sim.hunt && dist(sim.boss, me) < REACH + 2.5) tip('circle', called('在老闆的黃圈裡偷懶會被抓')); if (sim.sus > 0.18 && me.state === 'slack') tip('seen', '被看到了，先放開'); if (me.state === 'slack' && (sim.fresh[me.kind] ?? 1) < FEEL.stale + 0.08) tip('stale', '同一招膩了，換一個'); if (sim.work < 24) tip('work', '工作條快沒了，放開做點事');
     if (sim.strikes && sim.boss.st === 'stare') tip('glare', called('等老闆走開再摸')); if (sim.t > 18 && me.sit && sim.sus < 0.05) tip('stand', key ? '按方向鍵可以離開座位' : '推搖桿可以離開座位');
   }
 }
