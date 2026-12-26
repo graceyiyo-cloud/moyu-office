@@ -6,7 +6,7 @@ import { getDatabase, ref, get, set, update, remove, onValue, onChildAdded, onCh
 import qrcode from 'qrcode-generator';
 
 const CONFIG = { apiKey: 'AIzaSyBGknx2cgEVDT5s6pHZbEmWaeqRzoTdTHk', authDomain: 'moyu-office-online.firebaseapp.com', projectId: 'moyu-office-online', appId: '1:567171243320:web:ad43bd5a44379a34aab5cd', databaseURL: 'https://moyu-office-online-default-rtdb.asia-southeast1.firebasedatabase.app' };
-export const V = 1; // 傳輸格式改了就加一，新舊版不能同一間
+export const V = 2; // 傳輸格式或辦公室平面改了就加一，新舊版不能同一間
 const HOURS = 6; // 房間最多留幾小時，要和規則一致
 let db, uid;
 

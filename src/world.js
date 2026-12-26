@@ -148,7 +148,7 @@ export function buildWorld(scene) {
   b.at((PRINTER.x0 + PRINTER.x1) / 2, 0, (PRINTER.z0 + PRINTER.z1) / 2, 0, () => copier(b, 0.66, 0.62, 4)); b.at(COPIER.x, CAB_H, COPIER.z, Math.PI / 2, () => copier(b, 0.52, 0.44, 1));
   solo(SHELF, (g) => g.at((SHELF.x0 + SHELF.x1) / 2, 0, (SHELF.z0 + SHELF.z1) / 2, 0, () => { const l = SHELF.z1 - SHELF.z0, n = Math.round(l / 1.1), u = l / n; for (let y = 0; y < 5; y++) g.box(0.36, 0.03, l, C.white, 0, 0.06 + y * 0.46, 0); for (let k = 0; k <= n; k++) g.box(0.36, 1.9, 0.03, C.white, 0, 0.97, -l / 2 + k * u); for (let y = 0; y < 4; y++) for (let k = 0; k < n; k++) { if (r() < 0.3) continue; let z = -l / 2 + 0.08 + k * u; const m = 3 + (r() * 9 | 0); for (let j = 0; j < m; j++) { const t = 0.05 + r() * 0.03, h = 0.27 + r() * 0.08; g.box(0.24, h, t - 0.006, pick(r, BIND), -0.02, 0.08 + y * 0.46 + h / 2, z + t / 2); z += t; } } }));
   for (const p of PLANTS) { const x = (p.x0 + p.x1) / 2, z = (p.z0 + p.z1) / 2; b.cyl(0.2, 0.15, 0.36, '#efe6d5', x, 0.18, z, 20); for (let i = 0; i < 16; i++) { const a = i * 2.4, h = 0.5 + (i % 5) * 0.17, o = 0.1 + (i % 4) * 0.05; b.cyl(0.008, 0.01, h, '#7a8f62', x + Math.sin(a) * o * 0.5, 0.34 + h / 2, z + Math.cos(a) * o * 0.5, 5, Math.cos(a) * 0.22, 0, -Math.sin(a) * 0.22); b.add(new THREE.SphereGeometry(0.12, 8, 6), pick(r, [C.green, C.greenD, '#95ab80']), x + Math.sin(a) * o * 1.5, 0.36 + h, z + Math.cos(a) * o * 1.5, 0.5, a, 0, [0.75, 0.16, 1.25]); } }
-  solo({ x0: 8.45, x1: 9.5, z0: 5.2, z1: 6.2, h: 2.2 }, (g) => potted(g, r, (TREE.x0 + TREE.x1) / 2, (TREE.z0 + TREE.z1) / 2), 0.25);
+  solo({ x0: 9.2, x1: 10.25, z0: 5.2, z1: 6.2, h: 2.2 }, (g) => potted(g, r, (TREE.x0 + TREE.x1) / 2, (TREE.z0 + TREE.z1) / 2), 0.25);
   for (const [x, z, w, l] of [[...DOORMAT, 0.8, 1.3], [BALC.x0 + 0.44, (BALC.gate[0] + BALC.gate[1]) / 2, 0.56, 0.94]]) { b.rbox(w, 0.02, l, 0.01, '#a3b196', x, 0.012, z); b.rbox(w - 0.14, 0.022, l - 0.14, 0.01, '#b7c3aa', x, 0.013, z); } // 大門、陽台門口的踏墊
   add(b.mesh(matte));
 
@@ -191,7 +191,7 @@ export function buildWorld(scene) {
     gl.at(x, 0, z, ry, () => { gl.box(len, top - D, 0.012, '#ffffff', len / 2, (top + D) / 2, 0); for (const [a, e] of gate ? [[0, gate[0]], [gate[1], len]] : [[0, len]]) gl.box(e - a, D, 0.012, '#ffffff', (a + e) / 2, D / 2, 0); });
     const fm = matte.clone(), gm = glass.clone(); fm.transparent = true; const f = add(w.mesh(fm, false)), g = add(gl.mesh(gm, false, false)); W.fade.push({ box, mat: fm, min: 0, pane: f }, { box, mat: gm, min: 0, max: glass.opacity, pane: g });
   };
-  const BL = Z1 - BZ, BW = X1 - BX; pane(PANES.w, BX, BZ, -Math.PI / 2, BL, [0.03, BALC.gate[0] - BZ, BALC.gate[1] - BZ, 2.6, 3.5], BALC.gate.map((k) => k - BZ)); pane(PANES.n, X1, BZ, Math.PI, BW, [0.04, 1.27, 2.55, 3.82]);
+  const BL = Z1 - BZ, BW = X1 - BX; pane(PANES.w, BX, BZ, -Math.PI / 2, BL, [0.03, BALC.gate[0] - BZ, BALC.gate[1] - BZ, 2.6, 3.5], BALC.gate.map((k) => k - BZ)); pane(PANES.n, X1, BZ, Math.PI, BW, [0.04, BW / 4, BW / 2, BW * 3 / 4]);
   // 陽台：地磚、欄杆
   const bt = tex(128, 128, (g) => { g.fillStyle = '#c8b595'; g.fillRect(0, 0, 128, 128); for (let i = 0; i < 900; i++) { g.fillStyle = r() < 0.5 ? 'rgba(255,248,232,.14)' : 'rgba(104,82,56,.1)'; g.fillRect(r() * 128, r() * 128, 2, 2); } g.strokeStyle = 'rgba(96,76,52,.38)'; g.lineWidth = 2; for (const k of [0, 64, 128]) { g.beginPath(); g.moveTo(k, 0); g.lineTo(k, 128); g.moveTo(0, k); g.lineTo(128, k); g.stroke(); } }, [BW / 0.85, BL / 0.85]);
   const bf = add(new THREE.Mesh(new THREE.PlaneGeometry(BW, BL), new THREE.MeshStandardMaterial({ map: bt, roughness: 0.95 }))); bf.rotation.x = -Math.PI / 2; bf.position.set(BX + BW / 2, 0.004, BZ + BL / 2); bf.receiveShadow = true;
@@ -200,7 +200,7 @@ export function buildWorld(scene) {
 
   // 天花板與嵌燈（第一人稱），陽台上方是天空
   W.ceil = new THREE.MeshBasicMaterial({ color: '#f4eee3' }); for (const [x0, x1, z1] of [[X0, BX, Z1], [BX, X1, BZ]]) { const m = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0, z1 - Z0), W.ceil); m.rotation.x = Math.PI / 2; m.position.set((x0 + x1) / 2, H, (Z0 + z1) / 2); W.fps.add(m); }
-  const lampM = W.lamp = new THREE.MeshBasicMaterial({ color: '#fffaf0', toneMapped: false }), lampG = new THREE.CircleGeometry(0.1, 20), lamps = new THREE.InstancedMesh(lampG, lampM, 60), mm = new THREE.Matrix4().makeRotationX(Math.PI / 2); let li = 0; for (let i = 0; i < 10; i++) for (let j = 0; j < 6; j++) { const x = X0 + 1.1 + i * 2.05, z = Z0 + 1.1 + j * 2.1; if (x > BX && z > BZ) continue; mm.setPosition(x, H - 0.01, z); lamps.setMatrixAt(li++, mm); } lamps.count = li; W.fps.add(lamps); W.fps.visible = false; add(W.fps);
+  const lampM = W.lamp = new THREE.MeshBasicMaterial({ color: '#fffaf0', toneMapped: false }), lampG = new THREE.CircleGeometry(0.1, 20), lamps = new THREE.InstancedMesh(lampG, lampM, 60), mm = new THREE.Matrix4().makeRotationX(Math.PI / 2); let li = 0; for (let i = 0; i < 10; i++) for (let j = 0; j < 6; j++) { const x = X0 + 1.1 + i * (LX - 2.35) / 9, z = Z0 + 1.1 + j * 2.1; if (x > BX && z > BZ) continue; mm.setPosition(x, H - 0.01, z); lamps.setMatrixAt(li++, mm); } lamps.count = li; W.fps.add(lamps); W.fps.visible = false; add(W.fps);
 
   buildStreet(W, r); add(W.out);
   return W;

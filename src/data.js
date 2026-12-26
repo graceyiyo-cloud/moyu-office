@@ -15,11 +15,11 @@ export const SEAT_KINDS = ['phone', 'snack', 'shop', 'video', 'nap'];
 
 // 當老闆：want 同時偷懶人數、see/hear 警覺倍率、glance 會回頭、cough 會互相打暗號
 export const DAYS = [
-  { n: '週一', goal: 7, want: 6, see: 0.75, hear: 0.65, note: '大家都還沒醒' },
-  { n: '週二', goal: 8, want: 5, see: 0.95, hear: 0.8, cough: 0.7, note: '會咳嗽打暗號' },
-  { n: '週三', goal: 9, want: 5, see: 1.05, hear: 0.95, cough: 0.5, glance: 0.5, events: [['tea', 0.42, 20]], note: '下午茶時間' },
-  { n: '週四', goal: 9, want: 4, see: 1.15, hear: 1.05, cough: 0.6, glance: 0.8, events: [['dark', 0.45, 18]], note: '好像會停電' },
-  { n: '週五', goal: 10, want: 4, see: 1.25, hear: 1.15, cough: 0.7, glance: 1, events: [['tea', 0.25, 20], ['dark', 0.62, 16]], note: '心都飛走了' },
+  { n: '週一', goal: 10, want: 6, see: 0.75, hear: 0.65, note: '大家都還沒醒' },
+  { n: '週二', goal: 14, want: 5, see: 0.95, hear: 0.8, cough: 0.7, note: '會咳嗽打暗號' },
+  { n: '週三', goal: 16, want: 5, see: 1.05, hear: 0.95, cough: 0.5, glance: 0.5, events: [['tea', 0.42, 20]], note: '下午茶時間' },
+  { n: '週四', goal: 18, want: 4, see: 1.15, hear: 1.05, cough: 0.6, glance: 0.8, events: [['dark', 0.45, 18]], note: '好像會停電' },
+  { n: '週五', goal: 20, want: 4, see: 1.25, hear: 1.15, cough: 0.7, glance: 1, events: [['tea', 0.25, 20], ['dark', 0.62, 16]], note: '心都飛走了' },
   { n: '加班', over: true, goal: 0, want: 5, see: 1, hear: 1, cough: 0.5, glance: 0.6, note: '抓到一個多幾秒' },
 ];
 // 老闆由真人當時，抓得到的範圍（公尺），就是地上那個圈

@@ -1,4 +1,4 @@
-// 難度與規則檢查。node test/sim.test.js [human1|human2|boss|staff|worker|rules|trips|home|reach|names|looks|live1|live2]，不指定就同時跑全部。
+// 難度與規則檢查。node test/sim.test.js [human1|human2|boss|staff|worker|rules|mash|trips|home|reach|names|looks|live1|live2]，不指定就同時跑全部。
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { Sim } from '../src/sim.js';
@@ -15,7 +15,7 @@ const page = () => { const mem = {}; globalThis.localStorage = { getItem: (k) =>
 
 if (!part) {
   const f = fileURLToPath(import.meta.url);
-  const codes = await Promise.all(['human1', 'human2', 'boss', 'staff', 'worker', 'rules', 'trips', 'home', 'reach', 'names', 'looks', 'live1', 'live2'].map((p) => new Promise((res) => { let o = ''; const c = spawn(process.execPath, [f, p]); c.stdout.on('data', (d) => { o += d; }); c.stderr.on('data', (d) => { o += d; }); c.on('close', (x) => { console.log(o.trimEnd()); res(x); }); })));
+  const codes = await Promise.all(['human1', 'human2', 'boss', 'staff', 'worker', 'rules', 'mash', 'trips', 'home', 'reach', 'names', 'looks', 'live1', 'live2'].map((p) => new Promise((res) => { let o = ''; const c = spawn(process.execPath, [f, p]); c.stdout.on('data', (d) => { o += d; }); c.stderr.on('data', (d) => { o += d; }); c.on('close', (x) => { console.log(o.trimEnd()); res(x); }); })));
   bad = codes.filter(Boolean).length; console.log(bad ? `失敗 ${bad} 段` : '全部通過');
 }
 if (part === 'human1' || part === 'human2') { console.log('當老闆（擬真玩家，只靠畫面和聲音）：抓到 冤枉（過關率）熟練／普通／隨興');
@@ -31,7 +31,6 @@ if (part === 'worker') { // 難度以這個為準：每個座位各玩一場
 if (part === 'rules') {
   let s = run(new Sim({ mode: 'boss', level: 0, seed: 1 }), () => ({})); ok(!s.over.win, '老闆不動也過關');
   for (const id of seats) { s = run(new Sim({ mode: 'staff', level: 1, seat: id, seed: 2 }), () => ({})); ok(!s.over.win && s.strikes === 0, `${id} 認真上班卻被抓`); }
-  for (const [level, most] of [[0, 0.65], [1, 0.45], [2, 0.25]]) for (const k of ['nap', 'phone', '']) { const w = seats.filter((id, i) => run(new Sim({ mode: 'staff', level, seat: id, seed: i * 131 + 7 }), (x) => ({ hold: k || SEAT_KINDS[(x.t / 5 | 0) % 5] })).over.win).length; ok(w <= seats.length * most, `${BOSSES[level].n}：不理老闆一直按${k ? KINDS[k].n : '五招輪流'}也會贏（${w} 個座位）`); }
   for (const level of [0, 1, 2]) for (const [kind, n] of [['coffee', '咖啡機前'], ['gaze', '陽台']]) { const p = SPOTS.find((q) => q.kind === kind), w = seats.filter((id, i) => { const x = new Sim({ mode: 'staff', level, seat: id, seed: i * 131 + 7 }); Object.assign(x.me, { sit: false, x: p.x, z: p.z }); return run(x, () => ({ ctx: true })).over.win; }).length; ok(w <= seats.length * 0.4, `${BOSSES[level].n}：站在${n}不走也會贏（${w} 場）`); }
   let n = 0; s = run(new Sim({ mode: 'boss', level: 0, seed: 4 }), () => ({ mx: Math.sin(++n / 60), mz: Math.cos(n / 47), grab: n % 20 === 0 })); ok(s.over.why === 'hearts', '亂抓沒有懲罰');
   s = new Sim({ mode: 'staff', level: 0, seat: '111', seed: 9 }); for (let i = 0; i < 8; i++) s.step(dt, { mz: -1 }); ok(!s.me.sit, '推搖桿沒有起身'); s.step(dt, {}); s.step(dt, { ctx: true }); ok(s.me.sit && s.me.state === 'work', '按坐下沒有坐回去');
@@ -39,7 +38,11 @@ if (part === 'rules') {
   for (const level of [0, 4, 5]) { const x = new Sim({ mode: 'boss', level, seed: level + 3 }), b = new BossBot(x, 0.9); run(x, () => b.input(dt)); ok(x.caught > 0, `${DAYS[level].n}：一個都沒抓到，薪水沒測到`); pay(x, x.caught, DAYS[level].n); }
   for (const level of [0, 1, 2]) { let c = 0; const x = new Sim({ mode: 'staff', level, seat: '305', seed: level + 5 }), add = () => { c += x.events.filter((e) => e.t === 'npc').length; }; run(x, () => { add(); return { hold: 'snack' }; }); add(); ok(x.strikes > 0, `${BOSSES[level].n}：玩家沒被抓到，薪水沒測到`); ok(pay(x, c + x.strikes, BOSSES[level].n).find((r) => r.ids.includes('305')).pay === PAY.day - PAY.cut * x.strikes, `${BOSSES[level].n}：玩家的薪水不對`); }
   s = new Sim({ mode: 'boss', level: 0, seed: 6 }); s.byId['305'].caught = 12; ok(s.payroll().at(-1).pay === 0 && s.payroll().at(-1).ids.join() === '305', '被抓超過 10 次薪水變成負的');
-  console.log('規則：空玩、認真上班、不理老闆一直按、站在咖啡機前或陽台不走、亂抓、起身坐下、薪水排名，已檢查');
+  console.log('規則：空玩、認真上班、站在咖啡機前或陽台不走、亂抓、起身坐下、薪水排名，已檢查');
+}
+if (part === 'mash') { // 不理老闆一直按：每個座位各玩三輪取平均，只玩一輪會差到五、六個座位
+  const got = []; for (const [level, most] of [[0, 0.65], [1, 0.45], [2, 0.25]]) for (const k of ['nap', 'phone', '']) { const w = avg([0, 1, 2].map((n) => seats.filter((id, i) => run(new Sim({ mode: 'staff', level, seat: id, seed: i * 131 + 7 + n * 5003 }), (x) => ({ hold: k || SEAT_KINDS[(x.t / 5 | 0) % 5] })).over.win).length)); got.push(w.toFixed(0)); ok(w <= seats.length * most, `${BOSSES[level].n}：不理老闆一直按${k ? KINDS[k].n : '五招輪流'}也會贏（平均 ${w.toFixed(1)} 個座位）`); }
+  console.log(`不理老闆一直按睡覺／手機／五招輪流，會贏的座位（共 ${seats.length}）：${got.join(' ')}`);
 }
 if (part === 'reach') { // 當老闆：黃圈裡偷懶的人都抓得到，圈外的抓不到，剛收手的不會害你抓錯
   const s = new Sim({ mode: 'boss', level: 0, seed: 3 }), b = s.boss, at = [], S = SEATS.filter((x) => seats.includes(x.id)); s.stepStaff = () => {}; for (let x = ROOM.x0; x < ROOM.x1; x += 0.45) for (let z = ROOM.z0; z < ROOM.z1; z += 0.45) if (isOpen(x, z, 0.24)) at.push({ x, z });
@@ -74,6 +77,7 @@ if (part === 'home') { // 「回座位」：從哪裡都走得回去、不穿過
 if (part === 'trips') { // 離開座位的人：會不會卡住、擠在同一點，去影印的人算不算在工作
   let trips = 0, prints = 0, far = 0; const used = PRINTS.map(() => 0);
   for (const p of [...SPOTS, ...PRINTS, ...PATROL]) { ok(isOpen(p.x, p.z, 0.24), `${p.kind || '巡邏點'}（${p.x}, ${p.z}）卡在家具裡`); for (const s of SEATS) if (s.id !== '-') { let q = standPoint(s), through = false; for (const k of findPath(q, p)) { for (let t = 0; t <= 1; t += 0.05) through ||= !isOpen(q.x + (k.x - q.x) * t, q.z + (k.z - q.z) * t, 0.2); q = k; } ok(!through && dist(q, p) < 0.3, `${s.id} 走不到${p.kind || '巡邏點'}（${p.x}, ${p.z}）`); } }
+  { const x = 3.86; for (let z = -5.2; z <= -0.6; z += 0.05) ok(isOpen(x, z, 0.35), `603、601 和矮櫃之間的走道在 z=${z.toFixed(1)} 走不過去`); const a = { x: 3, z: -5.2 }, e = { x: 3, z: -0.7 }; let q = a, len = 0; for (const p of findPath(a, e)) { len += dist(q, p); q = p; } ok(len < 7, `從 603 後面走到 601 後面繞了 ${len.toFixed(1)} 公尺`); }
   for (let i = 0; i < 24; i++) {
     const boss = i % 2 === 0, s = new Sim(boss ? { mode: 'boss', level: i % 6, seed: i * 53 + 3 } : { mode: 'staff', level: i % 3, seat: seats[i % seats.length], seed: i * 53 + 3 }), b = boss ? new BossBot(s, 0.6) : new StaffBot(s, 0.5, 1.1), out = {};
     run(s, () => {

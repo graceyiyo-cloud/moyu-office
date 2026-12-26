@@ -127,7 +127,7 @@ function tips() {
     if (sim.strikes && sim.boss.st === 'stare') tip('glare', called('等老闆走開再摸')); if (sim.t > 18 && me.sit && sim.sus < 0.05) tip('stand', key ? '按方向鍵可以離開座位' : '推搖桿可以離開座位');
   }
 }
-function buildGoal() { const c = sim.cfg; hud.dataset.m = game.mode; $('#goal').innerHTML = game.mode === 'staff' ? `<div class="meters"><div class="f"><span>摸魚</span><u><s></s></u>${game.live ? '<b></b>' : ''}</div><div class="w"><span>工作</span><u><s></s></u></div></div>` : c.over || game.live ? '<div class="count">抓到<b>0</b>個</div>' : `<div class="stamps">${Array.from({ length: c.goal }, (_, i) => `<i>${i + 1}</i>`).join('')}</div>`; $('#eye').innerHTML = icon('eye'); $('#eye').hidden = true; $('#warn').innerHTML = icon('foot'); }
+function buildGoal() { const c = sim.cfg; hud.dataset.m = game.mode; $('#goal').innerHTML = game.mode === 'staff' ? `<div class="meters"><div class="f"><span>摸魚</span><u><s></s></u>${game.live ? '<b></b>' : ''}</div><div class="w"><span>工作</span><u><s></s></u></div></div>` : c.over || game.live ? '<div class="count">抓到<b>0</b>個</div>' : `<div class="stamps" style="--n:${Math.ceil(c.goal / 2)}">${Array.from({ length: c.goal }, (_, i) => `<i>${i + 1}</i>`).join('')}</div>`; $('#eye').innerHTML = icon('eye'); $('#eye').hidden = true; $('#warn').innerHTML = icon('foot'); }
 function lives() { $('#lives').innerHTML = game.live ? (game.mode === 'boss' ? '' : `<b>${Math.max(0, PAY.day - PAY.cut * sim.me.caught)} 元</b>`) : game.mode === 'boss' ? [0, 1, 2].map((i) => icon('heart').replace('<svg', `<svg class="${i < sim.hearts ? 'on' : ''}"`)).join('') : [0, 1, 2].map((i) => `<i class="slip ${i < sim.strikes ? 'on' : ''}">${i < sim.strikes ? '警' : ''}</i>`).join(''); }
 let padKey = '';
 function buildPad(force) {
